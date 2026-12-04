@@ -1,13 +1,11 @@
-fix(check_ui): 冒烟测试不再取决于本机有没有配好密钥
+fix(tests): 读源码显式用 UTF-8，不再依赖系统默认编码
 
-CI 的 Offscreen UI smoke test 在干净环境上失败：
+CI 上 test_actual_accumulate_method_updates_reviewed_revision 报
 
-    assert "电脑端没有正文" in overlay.emptyTitle.text()
-    AssertionError
+    UnicodeDecodeError: 'charmap' codec can't decode byte 0x9d in position 44
 
-因为空态文案分两套——没配密钥时统一显示「先设置，再开始」，配好了才按
-会话状态（TT 只有手机端 / 空会话 / 只有图片）说话。开发机早填过 key，所以
-本地一直走第二条路径，CI 走第一条，断言就挂了。
+因为 `(ROOT / "app/review.py").read_text()` 没写 encoding，Windows 上会落到
+cp1252（GitHub runner 的系统区域设置），而 review.py 里有中文。本机默认就是
+UTF-8，所以本地一直没暴露。
 
-改成在测试开头把 settings.has_key 固定为 True，两条断言不再包在
-`if settings.has_key()` 里：任何机器上都测同一条路径，且测的是有信息量的那条。
+全仓扫过一遍，只有这一处；其余 read_text/write_text/open 都已显式指定。

@@ -252,7 +252,7 @@ class WindowsCaptureFlowTests(unittest.TestCase):
 
     def test_actual_accumulate_method_updates_reviewed_revision(self):
         # The dialog method itself does not need Qt to combine text and revisions.
-        tree = ast.parse((ROOT / "app/review.py").read_text())
+        tree = ast.parse((ROOT / "app/review.py").read_text(encoding="utf-8"))
         dialog = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "ReviewDialog")
         method = next(n for n in dialog.body if isinstance(n, ast.FunctionDef) and n.name == "_accumulate")
         namespace = {name: getattr(transcript, name) for name in (
