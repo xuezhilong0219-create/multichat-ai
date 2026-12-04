@@ -246,6 +246,7 @@ class Overlay:
         self.cards = []
         self._busy = False
         self._current = False
+        self._reviewed = False  # 这一屏有没有「已核对过原话」的结果；详细分析/改写要靠它
         self._compact = None  # 断点模式：None 保证 _relayout 第一次调用必定生效
         self._pageLayouts = []
         self._hintLabels = []
@@ -1013,6 +1014,7 @@ class Overlay:
         self.rewriteButton = PushButton("更像我一点")
         self.rewriteButton.clicked.connect(lambda: self.on_rewrite and self.on_rewrite())
         actions.addWidget(self.rewriteButton)
+        self._sync_extra_buttons()  # 空态下这两个按钮点了只会弹一句提示，先灰掉
         body.addLayout(actions)
 
         self.historyButton = PushButton(FIF.HISTORY, "聊天记录")
@@ -2560,6 +2562,34 @@ class Overlay:
         if not self.cands and not self._busy:
             self._empty_text()
 
+    def _sync_extra_buttons(self):
+        """「详细分析」「更像我一点」要有已核对的这一轮结果才可用。
+
+        它们只改措辞、不生成新候选，服务端在 main.py 的 _on_extra 里先校验
+        「有结果且已核对」。空态下按钮亮着、点下去只弹一句「请先核对并分析当前会话」，
+        等于把「看起来能用」当成了能用——这里直接把可用性和那个校验对齐。
+        """
+        live = bool(self._shown) and self._shown == self._chat
+        details_ok = live and self._reviewed
+        rewrite_ok = details_ok and bool(self.cands)
+        if details_ok:
+            details_tip = ""
+        elif not live and self._shown:
+            # 服务端只认正在采集的那个会话；浏览旧会话时点它会被拒，这里先说清原因
+            details_tip = f"正在浏览「{self._shown}」，切回正在采集的会话才能用"
+        else:
+            details_tip = "先核对并分析当前会话，再来看详细分析"
+        if rewrite_ok:
+            rewrite_tip = ""
+        elif not live and self._shown:
+            rewrite_tip = details_tip
+        else:
+            rewrite_tip = "先核对并分析当前会话，才能按你的原话改口吻"
+        self.detailsButton.setEnabled(details_ok)
+        self.rewriteButton.setEnabled(rewrite_ok)
+        self.detailsButton.setToolTip(details_tip)
+        self.rewriteButton.setToolTip(rewrite_tip)
+
     def _apply_session_controls(self):
         """只换操作入口，不改空态标题；切换会话和采集上报都要走这里。"""
         if self._session_mode == "phone_only":
@@ -2615,11 +2645,14 @@ class Overlay:
     def invalidate_replies(self, disable=False):
         """有新消息时只标记“上次建议”，不灰按钮；只有切到别的会话/换应用才 disable。"""
         self._current = bool(self.cands) and not disable
+        if disable:
+            self._reviewed = False  # 换了会话/换了应用，旧结果不能拿去追问
         self._boundary = ""  # 边界只对「最近一次结果」有效，新消息一来就不再是它了
         if self.cands:
             self.updated.setText("上次建议")
         for card in self.cards:
             card.set_available(self._current)
+        self._sync_extra_buttons()
 
     def set_status(self, text, kind="idle", retryable=False):
         colors = {"idle": _MUTED, "busy": _GREEN, "success": _GREEN,
@@ -2779,7 +2812,9 @@ class Overlay:
             self.referenceNote.hide()
             self.empty.show()
             self.updated.setText("")
+            self._reviewed = False
             self._empty_text()
+            self._sync_extra_buttons()  # 空态：两个附加按钮不可用
         self._render_draft()
         if self._shown != self._chat:
             self.invalidate_replies(disable=True)
@@ -2790,6 +2825,8 @@ class Overlay:
         self.cands = result["candidates"]
         self.set_busy(False)
         self._current = bool(self.cands)
+        self._reviewed = bool(result.get("reviewed_messages"))
+        self._sync_extra_buttons()
         self._clear_cards()
         best = result.get("best_index", 0)
         if best not in range(len(self.cands)):
