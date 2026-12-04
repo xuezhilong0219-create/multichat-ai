@@ -236,6 +236,7 @@ def on_toggle_capture(on):
             state["hwnd"] = find_app_hwnd(state["app"])
         except RuntimeError:
             ov.set_capture(False, f"未找到{profiles.app_name(state['app'])}窗口，打开后再开启采集")
+            arm_revive()  # 用户拨回开关=他想要采集：找不到窗口就自己等，别让他再来拨一次
             return
         child = spawn_worker(True)
         return
@@ -262,6 +263,7 @@ def arm_revive(reason=""):
     delay = revive.arm(time.monotonic())
     name = profiles.app_name(state["app"] or settings.target_app())
     head = (reason or f"没找到{name}窗口").rstrip("。；; ")
+    ov.waiting_for_app(head)  # 空态卡片一起说清「在等它出现」，别只改状态行
     ov.set_status(f"{head}；{int(delay)} 秒后自动再找一次，打开应用就会接上", "warning")
     if revive.loud:
         ov.log(f"[自动重连] {head}，{int(delay)} 秒后再试")
@@ -277,6 +279,7 @@ def revive_once():
         hwnd = None
     if not hwnd:
         _more, delay = revive.failed(time.monotonic())
+        ov.waiting_for_app(f"没找到{name}窗口")
         ov.set_status(f"还没找到{name}窗口；{int(delay)} 秒后再试，打开应用就会接上", "warning")
         if revive.loud:
             ov.log(f"[自动重连] 第 {revive.tries} 次没找到{name}，{int(delay)} 秒后再试")
@@ -291,6 +294,7 @@ def revive_once():
         return
     revive.reset()
     invalidate_capture()  # 换了个窗口：旧坐标、旧会话一律作废
+    ov.clear_waiting_app()  # 接上了：清掉「在等应用」，否则空态会一直停在等它出现
     ov.set_capture(True)
     ov.set_status(f"已经重新接上{name}，继续采集", "success")
     ov.log(f"[自动重连] 找到{name}窗口，采集已恢复")

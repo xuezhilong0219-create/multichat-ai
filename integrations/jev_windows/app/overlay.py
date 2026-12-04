@@ -239,6 +239,9 @@ class Overlay:
         self._paused = False
         self._pause_until = None
         self._pause_text = ""
+        # 采集停着但不是用户关的：目标应用没开，父进程正在等它出现。
+        # 和 _paused 分开记，因为两者要用户做的事完全不同（一个等应用，一个等倒计时）。
+        self._waiting_app = ""
         self._unread = 0  # 托盘上「有几条还没看」的角标信息，只看内存
         self.probes = probes  # 自检要用：采集窗口在不在、子进程在不在跑、本机识图依赖装没装
         self._check_rows = []
@@ -565,6 +568,10 @@ class Overlay:
         self._paused = bool(paused)
         self._pause_until = until
         self._refresh_pause_ui()
+        # 暂停按钮变了，空态卡片也得跟着换：专注时开关可能还拨在「采集中」（暂停是另一层），
+        # 卡片却停在暂停前那句话上，就成了三处各说各的。只有空态可见时才值得重排。
+        if not self.cands and not self._busy:
+            self._capture_text(self.captureSwitch.isChecked(), self._waiting_app)
 
     def set_pause_remaining(self, now):
         """倒计时刷新：只在文案真的变了的时候重画，避免每秒改一次按钮宽度。"""
@@ -825,11 +832,13 @@ class Overlay:
 
     def _fit_header(self, w):
         """按可用宽度收标题栏：先收边距和间距，再收掉「采集中」三个字，最后收掉副标题。"""
+        # 关着的时候不一定是用户关的：目标应用没开时写「已暂停」会让人以为要自己拨回来。
+        off = "等应用" if self._waiting_app and not self._paused else "已暂停"
         for margins, spacing, switch_text, subtitle in self._HEADER_TIERS:
             self._titleLayout.setContentsMargins(*margins)
             self._titleLayout.setSpacing(spacing)
             self.captureSwitch.setOnText("采集中" if switch_text else "")
-            self.captureSwitch.setOffText("已暂停" if switch_text else "")
+            self.captureSwitch.setOffText(off if switch_text else "")
             self.subtitle.setVisible(subtitle)
             self._titleLayout.invalidate()
             if self._titleLayout.minimumSize().width() <= w - 2:
@@ -2524,21 +2533,75 @@ class Overlay:
 
     def _capture_toggled(self, on):
         """用户自己拨的开关：界面先改，再通知父进程去开/停采集。"""
+        # 用户亲手拨了开关：无论开还是关，接下来这一停/一开都是他要的，
+        # 先把「在等应用」清掉；真的还是找不到窗口，父进程会通过 set_capture 再报回来。
+        self._waiting_app = ""
         self._capture_text(on)
         if self.on_toggle_capture:
             self.on_toggle_capture(on)
 
     def set_capture(self, on, reason=""):
-        """父进程回报的状态：只改界面，不回调（不然和父进程来回打架）。reason 为空用默认说明。"""
+        """父进程回报的状态：只改界面，不回调（不然和父进程来回打架）。reason 为空用默认说明。
+
+        采集停着的时候，reason 是父进程给的原因（「没找到微信窗口」「采集停了（QQ关了？）」），
+        只进状态行；「它在等应用自己出现」是另一件事，由 waiting_for_app() 单独标出来，
+        免得每一条停采原因都被当成「等应用」。
+        用户自己拨的开关没有 reason——这两种「停」对用户是两件事：一种是「你关的」，
+        另一种是「它自己在等」，后者不该让人以为要再去拨一次开关。
+        """
         self.captureSwitch.blockSignals(True)
         self.captureSwitch.setChecked(on)
         self.captureSwitch.blockSignals(False)
+        if on:
+            self._waiting_app = ""  # 采集真的跑起来了：不管之前是不是在等应用，都算接上了
+        elif reason:
+            # 带原因的停不等于「在等应用」：先清掉旧的，父进程真在等会紧接着调 waiting_for_app()。
+            # 不清的话，上一次的「还没找到微信窗口」会盖在这一次的原因上，两句话又打架。
+            self._waiting_app = ""
         self._capture_text(on, reason)
+        self._sync_capture_label()  # 忙/有候选时空态不动，但开关上的字照样要换
+
+    def waiting_for_app(self, reason=""):
+        """父进程在等目标应用出现（自动重连中）：采集停着，但不是用户关的。
+
+        这条路径单独给，是因为自动重连每隔几秒就会重报一次原因，而重报时
+        父进程只想更新状态行、不想把开关状态再算一遍；可空态卡片必须跟着变，
+        否则它会一直停在「采集已暂停」——用户看两眼就会去拨那个没用的开关。
+        """
+        self._waiting_app = (reason or self._waiting_app or "").strip()
+        self._sync_capture_label()  # 开关上的字先换：有候选时空态看不见，开关却一直看得见
+        if self._paused or self.cands or self._busy:
+            return
+        self._capture_text(False, reason)
+
+    def clear_waiting_app(self):
+        """接上了/用户自己关了：忘掉「在等应用」。只改字段，界面由随后的 set_capture 刷新。"""
+        self._waiting_app = ""
+
+    def _waiting_app_name(self):
+        """从父进程给的原因里认出目标应用名（「没找到微信窗口」→ 微信）。
+
+        认不出来就返回空串，文案退化成「聊天窗口」：原因里本来就没有应用名时
+        （比如「无法开始采集：…」），说错名字比不说更糟。
+        """
+        text = self._waiting_app
+        names = [n for n in profiles.APP_NAMES.values() if n and n in text]
+        return max(names, key=len) if names else ""
+
+    def _sync_capture_label(self):
+        """开关上的字跟着「等应用」变：这时候写「已暂停」等于告诉用户是他关的。"""
+        try:
+            self._fit_header(self.win.width())
+        except (RuntimeError, AttributeError):
+            pass
 
     def _capture_text(self, on, reason=""):
         """开关状态对应的状态行和空态文案。已有的候选不受影响，暂停了照样能填入/复制。"""
         configured = settings.has_key()
-        if not on:
+        # 专注时段采集是真停了的，哪怕开关还拨在「采集中」：暂停是叠在上面的一层。
+        # 所以下面一律按「停了」说，否则用户点完暂停，卡片还写着「等待对方的新消息」。
+        stopped = self._paused or not on
+        if stopped:
             # 专注时段也走这条路（采集确实停了），但文案要说出「什么时候自己回来」，
             # 否则用户看到「采集已暂停」会以为要手动拨回去。
             self.set_status(focus.summary(time.time(), self._pause_until) if self._paused
@@ -2549,17 +2612,27 @@ class Overlay:
             self.set_status("请先在设置中配置模型", "warning")
         if self._busy or self.cands:  # 正在生成或已有候选时，空态卡片本来就看不见
             return
-        if not on:
+        if stopped:
             if self._paused:
                 self.emptyTitle.setText("正在专注")
                 self.emptyHint.setText("暂停期间不截图、不调用模型。\n到点自动接上；也可以现在恢复，"
                                       "或右键托盘图标立刻恢复。")
+            elif self._waiting_app:
+                # 状态行已经说了「没找到微信窗口；60 秒后再试」，空态再写「采集已暂停 / 打开开关」
+                # 就是在教用户做一件没用的事：开关拨回去只会再报一次找不到窗口。
+                name = self._waiting_app_name()
+                self.emptyTitle.setText(f"还没找到{name}窗口" if name else "还没连上聊天窗口")
+                self.emptyHint.setText((f"把{name}打开、停在这一轮对话上，助手会自己接上，不用再拨开关。"
+                                        if name else
+                                        "把目标聊天窗口打开并停在这一轮对话上，助手会自己接上，不用再拨开关。")
+                                       + "\n想先安静一会儿，就把标题栏的开关关掉。")
             else:
                 self.emptyTitle.setText("采集已暂停")
                 self.emptyHint.setText("聊天内容暂时不再读取。\n打开标题栏的开关，继续接收新消息。")
             self.setupButton.setVisible(not configured)
         else:
             self._empty_text()
+        self._sync_capture_label()  # 开关上的「已暂停 / 等应用」也要跟着换
 
     def set_busy(self, busy):
         self._busy = busy
@@ -2672,6 +2745,14 @@ class Overlay:
             self.emptyTitle.setText("先设置，再开始")
             self.emptyHint.setText("配置模型和关系背景，\n让建议更贴近你们的对话。")
             self.setupButton.setVisible(True)
+            return
+        on = self.captureSwitch.isChecked()
+        if self._paused or (self._waiting_app and not on):
+            # 采集停着（专注时段，或父进程在等目标应用）：卡片必须说「为什么停、什么时候回来」。
+            # 这条入口会被「重新读一遍会话」「存一次设置」反复调到，缺了它空态就会
+            # 被刷回「等待对方的新消息」，用户当场看到两句话自相矛盾。
+            # _capture_text 在 stopped 分支里不会再回调 _empty_text，不会递归。
+            self._capture_text(on, self._waiting_app)
             return
         title = self._session_title or self._shown
         self.emptySymbol.setText("…")

@@ -129,6 +129,32 @@ def main():
     assert overlay.pauseButton.text() == "恢复分析"
     overlay.set_pause(False, None)
     assert overlay.pauseButton.text() == "暂停 30 分钟"
+    # 采集停着有三种原因，用户要做的事完全不同，界面不能都写「采集已暂停」：
+    # 他自己关的（拨回去）、在等目标应用（等它出现）、专注时段（等倒计时）。
+    overlay.set_capture(True)
+    assert overlay.emptyTitle.text() == "等待对方的新消息", overlay.emptyTitle.text()
+    overlay.set_capture(False)
+    assert overlay.emptyTitle.text() == "采集已暂停", overlay.emptyTitle.text()
+    assert "打开标题栏的开关" in overlay.emptyHint.text(), overlay.emptyHint.text()
+    # 启动时没找到微信：set_capture 报原因，arm_revive 再把「在等它出现」标出来
+    overlay.set_capture(False, "未找到微信窗口，打开后再开启采集")
+    overlay.waiting_for_app("未找到微信窗口")
+    assert overlay.emptyTitle.text() == "还没找到微信窗口", overlay.emptyTitle.text()
+    assert "不用再拨开关" in overlay.emptyHint.text(), overlay.emptyHint.text()
+    assert overlay.captureSwitch.offText() == "等应用", overlay.captureSwitch.offText()
+    # 这条路径会被「重新读一遍会话 / 存一次设置」反复调到，不能把卡片刷回默认空态
+    overlay._empty_text()
+    assert overlay.emptyTitle.text() == "还没找到微信窗口", overlay.emptyTitle.text()
+    # 专注压过「等应用」：暂停是用户主动要安静，先说他自己的事
+    overlay.set_pause(True, None)
+    assert overlay.emptyTitle.text() == "正在专注", overlay.emptyTitle.text()
+    overlay.set_pause(False, None)
+    assert overlay.emptyTitle.text() == "还没找到微信窗口", overlay.emptyTitle.text()
+    # 接上了：状态清干净，别让卡片停在「在等它出现」
+    overlay.clear_waiting_app()
+    overlay.set_capture(True)
+    assert overlay.emptyTitle.text() == "等待对方的新消息", overlay.emptyTitle.text()
+    assert overlay.captureSwitch.onText() == "采集中", overlay.captureSwitch.onText()
     # 托盘提醒：窗口不在眼前时记「未读」，回到眼前就清掉
     overlay.notify_ready(3)
     assert overlay._unread == 3, overlay._unread
