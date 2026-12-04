@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""浅色置顶回复助手：回复建议和独立设置页。发送始终由用户在微信确认。"""
+"""浅色置顶回复助手：回复建议和独立设置页。发送始终由用户在聊天窗口里确认。"""
 import json
 import os
 import platform
@@ -34,7 +34,7 @@ _REPO_URL = "https://github.com/xuezhilong0219-create/multichat-ai"
 # 自检栏的「常见问题」：都是这一版真会遇到、且本地能自己解决的四种。
 # 不写「请联系客服」——没有客服，也没有服务端；能查的只有这台机器。
 _TROUBLES = (
-    ("它一直显示「还没找到微信窗口」",
+    ("它一直说找不到聊天窗口",
      "先确认聊天窗口没有最小化。微信要开着主窗口（QQ 是 QQNT 主面板内嵌的聊天，"
      "TT语音要 PC 主窗口的右侧聊天面板）；独立弹出的聊天窗口暂不支持。"
      "窗口开着还找不到，去「采集」栏把目标聊天应用选对，再点一次「检查一遍」。"),
@@ -298,7 +298,7 @@ class Overlay:
         self.feeds = {}  # {会话名: [排好版的记录]}
         self.counts = {}  # {会话名: 消息条数}
         self.hers = {}  # {会话名: 对方最近一句}
-        self._chat = ""  # 微信当前开着的会话
+        self._chat = ""  # 目标应用当前开着的会话
         self._shown = ""  # 界面上正在看的会话（浏览时和上面不一样）
         self.win = _MainWindow(self, self._relayout)
         self.win.setObjectName("assistantWindow")
@@ -3031,7 +3031,7 @@ class Overlay:
         self.context.show()
 
     def current_chat(self):
-        """界面上正在看的会话（不一定是微信当前开着的那个）。"""
+        """界面上正在看的会话（不一定是目标应用当前开着的那个）。"""
         return self._shown
 
     def clear_chat(self, title):
@@ -3069,7 +3069,7 @@ class Overlay:
         self.show_cached(None)
 
     def set_chat(self, title):
-        """微信切到了哪个会话：登记进下拉框并自动跟过去，不触发用户选择的回调。"""
+        """目标应用切到了哪个会话：登记进下拉框并自动跟过去，不触发用户选择的回调。"""
         if not title:
             return
         browsing = self._shown != self._chat  # 正看着的就是它、但之前是「浏览中」：也得重画，把填入放开
@@ -3091,7 +3091,7 @@ class Overlay:
         self.chatBox.blockSignals(False)
 
     def _on_chat_selected(self, index):
-        """用户自己挑了一个会话：只换看的内容，微信那边不动。"""
+        """用户自己挑了一个会话：只换看的内容，目标应用那边不动。"""
         title = self.chatBox.itemText(index)
         if title and title != self._shown:
             self._switch_to(title)
@@ -3121,7 +3121,7 @@ class Overlay:
 
     def show_cached(self, result):
         """把某个会话上次的结果放回界面；没有就回到空态。浏览别的会话时只给看不给填——
-        微信当前开着的不是它，填进去就串会话了。"""
+        目标应用当前开着的不是它，填进去就串会话了。"""
         if result:
             self.show(result)
         else:
