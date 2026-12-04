@@ -448,7 +448,7 @@ def on_settings_saved():
         return
     stop_worker()
     child = spawn_worker(active)
-    ov.set_status("设置已保存；识图服务已重新载入", "success")
+    ov.set_status("设置已保存；采集已重新连接", "success")
 
 
 def analyze_bg(msgs, title, revision, epoch=None, relationship=None, token=None):
@@ -568,7 +568,7 @@ def calibrate_fill(app):
 
 
 def probes():
-    """给设置页「上手自检」用：只有这里知道采集窗口、子进程、本机识图依赖的真实状态。
+    """给设置页「上手自检」用：只有这里知道采集窗口、子进程、本机 OCR 依赖的真实状态。
 
     每项都必须自己兜住异常——自检本身不能因为查不出来就崩。
     """
@@ -721,8 +721,13 @@ def drain(budget=400):
                 dbg.show_packet(msg[1])
             continue
         if kind == "status":  # 单帧识别失败/报错，提示一下就好，别把正在跑的分析和已知坐标清掉
+            # msg[1] 是一句人话，msg[2]（可选）是原始 traceback：只进日志，不摆到状态行。
+            # 以前直接把 traceback 贴上去，用户看到的是文件路径和行号，还把
+            # 「等待对方的新消息」盖掉了——那不是提示，是噪音。
             ov.set_status(msg[1], "warning")
             ov.log(msg[1])
+            if len(msg) > 2 and msg[2]:
+                log_error(msg[1], detail=msg[2])
             continue
         if kind == "blocked":
             invalidate_capture()

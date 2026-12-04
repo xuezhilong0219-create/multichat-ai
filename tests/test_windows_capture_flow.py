@@ -175,6 +175,54 @@ class WindowsCaptureFlowTests(unittest.TestCase):
         self.assertTrue(any(e[0] == "blocked" for e in events))
         self.assertFalse(any(e[0] == "status" for e in events), events)
 
+    def test_a_frame_that_fails_reports_a_readable_line_and_keeps_the_traceback(self):
+        # 状态行是给用户看的。以前这里塞的是一行英文 traceback（File "D:\...\worker.py",
+        # line 123），既看不懂，又把「等待对方的新消息」盖掉了。现在一句话给人看，
+        # traceback 走第三位，父进程负责写进 data/app.log。
+        app = ModuleType("app")
+        app.profiles, app.settings = profiles, Mock()
+
+        class Frame:
+            def __getitem__(self, key):
+                return self
+
+        frames = [Frame()]
+        cap = Mock()
+        cap.alive.side_effect = lambda: bool(frames)
+        cap.settled.side_effect = lambda: frames.pop() if frames else None
+        capture = Mock(Capture=Mock(return_value=cap))
+        capture.chat_area.return_value = (100, 100, 600, 500, None, 40)
+        capture.unminimize = lambda hwnd: False
+        capture.window_rect = lambda hwnd: (0, 0, 800, 600)
+        ocr = Mock()
+        ocr.header_pixels.return_value = ("h", "h")
+        ocr.read_chat_title.return_value = "我是好人"
+
+        class Broken:
+            def __init__(self, *args):
+                self.last_boxes, self.last_ms, self.seen = [], 0, []
+
+            def read(self, *args):
+                raise RuntimeError("OCR 崩了")
+
+        ocr.Reader = Broken
+        modules = {"app": app, "app.capture": capture, "app.ocr": ocr,
+                   "core.transcript": transcript,
+                   "numpy": SimpleNamespace(array_equal=lambda a, b: a == b)}
+        spec = importlib.util.spec_from_file_location("_windows_worker_err", ROOT / "app/worker.py")
+        module = importlib.util.module_from_spec(spec)
+        events = queue.Queue()
+        enabled, debug = Mock(), Mock()
+        enabled.is_set.return_value = True
+        debug.is_set.return_value = False
+        with patch.dict(sys.modules, modules), patch("ctypes.windll", create=True), patch("time.sleep"):
+            spec.loader.exec_module(module)
+            module.run(events, 100, enabled, debug, app="wechat")
+        statuses = [e for e in list(events.queue) if e[0] == "status"]
+        self.assertTrue(statuses, list(events.queue))
+        self.assertEqual(statuses[0][1], "这一帧没读出来，正在重试")
+        self.assertIn("Traceback", statuses[0][2])
+
     def test_an_animated_sticker_stops_being_ocrd_every_frame(self):
         """动图表情会让 settled() 永远停不稳，旧行为是「一秒一帧、一帧一次全量 OCR」。
         本地识图白烧 CPU；云端识图是每秒上传一张聊天区截图并按次计费。
@@ -766,6 +814,27 @@ class NotifyAndDrainTests(unittest.TestCase):
         main.results.put(("err", "分析失败: 猜不到的错误", "我是好人", 0, 0, None, "WeirdError"))
         main.tick()
         self.assertTrue(main.ov.set_status.call_args.kwargs.get("retryable"))
+
+    def test_a_broken_frame_is_shown_in_plain_words_and_logged_in_full(self):
+        # worker 报上来的是一句人话 + 原始 traceback。状态行只放人话，
+        # traceback 进 data/app.log——摆到界面上没人看得懂，还盖掉采集状态。
+        main = load_main()
+        main.log_error = Mock()
+        main.q.put(("status", "这一帧没读出来，正在重试",
+                    'Traceback (most recent call last): File "worker.py", line 123'))
+        main.drain()
+        main.ov.set_status.assert_called_once_with("这一帧没读出来，正在重试", "warning")
+        main.log_error.assert_called_once()
+        self.assertIn("Traceback", main.log_error.call_args.kwargs.get("detail", ""))
+
+    def test_a_short_status_message_still_works_without_a_traceback(self):
+        # worker 的「消息区认不出来（窗口太小？）」是 2 元组：没有第三位也要正常显示
+        main = load_main()
+        main.log_error = Mock()
+        main.q.put(("status", "消息区认不出来（窗口太小？）"))
+        main.drain()
+        main.ov.set_status.assert_called_once_with("消息区认不出来（窗口太小？）", "warning")
+        main.log_error.assert_not_called()
 
     def test_drain_stops_at_the_budget_and_leaves_the_rest(self):
         main = load_main()

@@ -16,8 +16,15 @@ from core.transcript import is_scrollback, looks_like_group_title, similar
 
 
 def _err(q):
-    """异常压成一行发给父进程，子进程的 stderr 一般没人看得见。"""
-    q.put(("status", " ".join(traceback.format_exc().split())[-200:]))
+    """一帧没读出来：给界面一句人话，原始 traceback 单独带上。
+
+    子进程的 stderr 一般没人看得见，所以错误只能走队列。但队列的另一头是状态行：
+    把 traceback 原样摆上去，用户看到的是「File "D:\\...\\worker.py", line 123」——
+    既看不懂，又把「等待对方的新消息」盖掉了。所以分两路走：一句人话给状态行，
+    traceback 给 data/app.log（父进程负责落盘）。
+    """
+    detail = " ".join(traceback.format_exc().split())[-600:]
+    q.put(("status", "这一帧没读出来，正在重试", detail))
 
 
 def _packet(full, area, title, reader, lines):

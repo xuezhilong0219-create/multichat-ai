@@ -2,7 +2,7 @@
 """上手自检：把「为什么没出候选」在设置页里一次性查清。
 
 用户卡住的地方几乎都不是模型不够聪明，而是：密钥没填、模型 id 打错、
-聊天窗口没打开、采集子进程没起来、本机识图没装。这些都能在本地判定，
+聊天窗口没打开、采集子进程没起来、本机 OCR 依赖没装。这些都能在本地判定，
 只有「密钥到底有没有效」必须真去问一次接口——这里用列模型代替发对话，
 不烧 token、不花用户的钱，10 秒内就有结论。
 
@@ -66,11 +66,11 @@ def local_checks(*, draft_key: str = "", strategy_key: str = "",
         rows.append(Check(WARN, f"没找到{target_app_name or '聊天软件'}的聊天窗口",
                           "先打开目标应用的聊天窗口（不要最小化），再点标题栏开关"))
 
-    # 4) 识图：本地依赖没装是装完就能好的硬伤
+    # 4) 本机识别：本地依赖没装是装完就能好的硬伤
     if ocr_ready:
-        rows.append(Check(OK, "识图：本机 RapidOCR", "截图不出本机，不额外计费"))
+        rows.append(Check(OK, "识别：本机 OCR（RapidOCR）", "截图不出本机，不额外计费"))
     else:
-        rows.append(Check(BAD, "识图：本机 RapidOCR 不可用",
+        rows.append(Check(BAD, "识别：本机 OCR 不可用",
                           "缺依赖；在项目目录执行 pip install -r requirements.txt"))
 
     # 5) 超时：太小会频繁超时，太大等于没保护

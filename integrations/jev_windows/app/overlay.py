@@ -247,7 +247,7 @@ class Overlay:
         self._setup_section = 2
         self._setup_needed = None  # 非 None = 空态卡正在说「还差一步设置」，值是栏位
         self._unread = 0  # 托盘上「有几条还没看」的角标信息，只看内存
-        self.probes = probes  # 自检要用：采集窗口在不在、子进程在不在跑、本机识图依赖装没装
+        self.probes = probes  # 自检要用：采集窗口在不在、子进程在不在跑、本机 OCR 依赖装没装
         self._check_rows = []
         self._probed = _Probed()
         self._probed.done.connect(self._checks_done)
@@ -2208,7 +2208,7 @@ class Overlay:
     def _self_check(self):
         """把「为什么没出候选」一次查清：本地能判的立刻判，要联网的丢后台。"""
         state = {}
-        if self.probes is not None:  # 采集窗口/子进程/识图依赖只有 main.py 知道
+        if self.probes is not None:  # 采集窗口/子进程/识别依赖只有 main.py 知道
             try:
                 state = dict(self.probes() or {})
             except Exception:
