@@ -15,16 +15,20 @@ from app.ocr import Reader, read_chat_title, header_pixels, strip_member_count
 from core.transcript import is_scrollback, looks_like_group_title, similar
 
 
-def _err(q):
+def _err(q, repeated=0):
     """一帧没读出来：给界面一句人话，原始 traceback 单独带上。
 
     子进程的 stderr 一般没人看得见，所以错误只能走队列。但队列的另一头是状态行：
     把 traceback 原样摆上去，用户看到的是「File "D:\\...\\worker.py", line 123」——
     既看不懂，又把「等待对方的新消息」盖掉了。所以分两路走：一句人话给状态行，
     traceback 给 data/app.log（父进程负责落盘）。
+
+    repeated 是上一次报告之后又被压下去的失败次数：一直读不出来时（窗口被遮住、
+    驱动抽风）状态行不能每 50ms 闪一次，报一次就够了，把次数带上。
     """
     detail = " ".join(traceback.format_exc().split())[-600:]
-    q.put(("status", "这一帧没读出来，正在重试", detail))
+    text = "这一帧没读出来，正在重试" + (f"（连续 {repeated} 次）" if repeated else "")
+    q.put(("status", text, detail))
 
 
 def _packet(full, area, title, reader, lines):
@@ -57,6 +61,7 @@ def run(q, hwnd, enabled, debug_on, stop=None, app=profiles.WECHAT, rescan_on=No
     rescan = True  # 开采集/恢复采集后，把当前窗口可见的记录全量上报一次（翻旧消息后重开采集就靠它）
     group_mode, group_warned = False, False  # QQ 只保留单聊：群聊整帧跳过（切回好友自动恢复）
     last_chat, last_media_at = None, 0.0  # 无文字的大块画面变化（图片/表情）只提示一次
+    err_at, errs = 0.0, 0  # 上一次报错的时间 / 之后被压下去的失败次数（防状态行刷屏）
     while True:
         if stop is not None and stop.is_set():
             break
@@ -179,7 +184,14 @@ def run(q, hwnd, enabled, debug_on, stop=None, app=profiles.WECHAT, rescan_on=No
                     # 跳过的那一帧没有识别结果：发过去只会让调试视图的框闪一下消失
                     q.put(("debug", _packet(full, area, title, reader, lines)))
         except Exception:
-            _err(q)  # 一帧出错不退出
+            # 一帧出错不退出，但持续出错时别每 50ms 往状态行刷一条：30 秒报一次，
+            # 中间压下去的失败只累计次数，下一次报告时一起说清。
+            now = time.monotonic()
+            if now - err_at >= 30:
+                _err(q, repeated=errs)
+                err_at, errs = now, 0
+            else:
+                errs += 1
         time.sleep(0.05)
     if stop is not None and stop.is_set():
         # 干净的主动退出（父进程在编排重启/关闭）：收掉 WGC，不报 dead，别让父进程清状态

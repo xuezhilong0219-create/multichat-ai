@@ -221,6 +221,8 @@ class WindowsCaptureFlowTests(unittest.TestCase):
         statuses = [e for e in list(events.queue) if e[0] == "status"]
         self.assertTrue(statuses, list(events.queue))
         self.assertEqual(statuses[0][1], "这一帧没读出来，正在重试")
+        # 一直读不出来时不能每帧刷一条：30 秒内只报一次，否则状态行会闪个不停
+        self.assertEqual(len(statuses), 1)
         self.assertIn("Traceback", statuses[0][2])
 
     def test_an_animated_sticker_stops_being_ocrd_every_frame(self):
@@ -773,6 +775,25 @@ class NotifyAndDrainTests(unittest.TestCase):
         main.results.put(("err", "分析失败: 网关超时", "我是好人", 0, 0, None))
         main.tick()
         main.ov.notify_failure.assert_called_once()
+
+    def test_an_on_demand_action_that_needs_settings_says_so(self):
+        # 「详细分析 / 更像一点」也会撞上「密钥没填」：只写「操作失败」等于让用户反复点同一个按钮
+        main = load_main()
+        main.extras.put(("error", "缺少模型密钥，请先在设置中填写", "我是好人", 0, 0, "KEY_REQUIRED"))
+        main.tick()
+        text, kind = main.ov.set_status.call_args[0]
+        self.assertNotIn("操作失败", text)
+        self.assertEqual(kind, "warning")
+        main.ov.show_setup_needed.assert_called_once_with(2)
+
+    def test_an_on_demand_action_failing_for_other_reasons_keeps_its_wording(self):
+        main = load_main()
+        main.extras.put(("error", "模型服务超时，请检查网络或稍后重试", "我是好人", 0, 0, "TIMEOUT"))
+        main.tick()
+        text, kind = main.ov.set_status.call_args[0]
+        self.assertIn("操作失败", text)
+        self.assertEqual(kind, "warning")
+        main.ov.show_setup_needed.assert_not_called()
 
     def test_a_missing_key_sends_you_to_settings_instead_of_a_retry_button(self):
         # 「还没同意上传对话」「密钥没填」重试一万次还是同一句：不给重试，直接送到设置页

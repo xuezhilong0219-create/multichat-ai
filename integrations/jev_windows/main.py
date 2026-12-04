@@ -666,7 +666,10 @@ def _extra_bg(kind, title, revision, result, index=None, epoch=None, relationshi
             payload = rewrite_candidates(messages, result, **kwargs)
         extras.put((kind, payload, title, revision, epoch))
     except Exception as exc:
-        extras.put(("error", str(exc)[:180], title, revision, epoch))
+        # 带上错误码：这些按需能力也可能撞上「密钥没填」「没同意上传」这类改设置才能修的问题，
+        # 只有一句「操作失败」的话，用户会一直点同一个按钮。
+        extras.put(("error", str(exc)[:180], title, revision, epoch,
+                    getattr(exc, "code", "") or type(exc).__name__))
 
 
 def _on_extra(kind, index=None):
@@ -843,13 +846,21 @@ def tick():
                 else:
                     ov.set_busy(False)
         while not extras.empty():
-            kind, payload, title, revision, epoch = extras.get()
+            msg = extras.get()
+            kind, payload, title, revision, epoch = msg[:5]
+            code = msg[5] if len(msg) > 5 else ""
             if epoch != state["epoch"]:
                 continue
             if title != state["chat"] or title != ov.current_chat() or revision != chat_of(title)["rev"]:
                 continue
             if kind == "error":
-                ov.set_status("操作失败：" + payload, "warning")
+                # 和「分析失败」共用三个出口：要改设置的去设置，能重试的给重试，其余说清原因。
+                where, section = failure_kind(code)
+                if where == "setup":
+                    ov.set_status(_plain(payload), "warning")
+                    ov.show_setup_needed(section)
+                else:
+                    ov.set_status("操作失败：" + payload, "warning")
             elif kind == "details":
                 ov.show_details(payload)
                 ov.set_status("详细分析已生成", "success")
