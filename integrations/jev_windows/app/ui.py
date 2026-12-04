@@ -745,26 +745,33 @@ QPushButton[variant="primary"]:disabled {
     border-color: #9dc4b0;
     color: #f3f8f5;
 }
-/* 分段按钮（设置页那一排「回复 / 采集 / 模型 / 记忆 / 自检」）：
-   未选中是透明底，选中是绿底白字；不用 QTabBar，省一套自绘。 */
-QPushButton[variant="seg"] {
+/* 设置页分栏（「回复 / 采集 / 模型 / 记忆 / 自检」）：未选中透明底，选中白底绿字。
+   这里用 QTabBar 而不是一排可勾选的 QPushButton：可访问性层会把 QTabBar 报成 tab，
+   屏幕阅读器念「设置分栏，模型，选项卡」；自动化工具点它走 setCurrentIndex，
+   选中和换页是同一件事，不会出现「标签亮了、内容还是上一栏」。 */
+QTabBar#settingsTabBar {
+    background: transparent;
+}
+QTabBar#settingsTabBar::tab {
     background: transparent;
     border: none;
     border-radius: 7px;
-    padding: 2px 6px;
+    padding: 5px 6px;
+    margin: 0 2px;
     color: #4b5c53;
     font-weight: 500;
+    min-height: 22px;
 }
-QPushButton[variant="seg"]:hover {
+QTabBar#settingsTabBar::tab:hover {
     background: #e3ebe6;
     color: #24382d;
 }
-QPushButton[variant="seg"]:checked {
+QTabBar#settingsTabBar::tab:selected {
     background: #ffffff;
     color: #18794e;
     font-weight: 600;
 }
-QPushButton[variant="seg"]:checked:hover {
+QTabBar#settingsTabBar::tab:selected:hover {
     background: #ffffff;
 }
 QToolButton {

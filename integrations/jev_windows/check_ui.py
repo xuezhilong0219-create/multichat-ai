@@ -173,6 +173,16 @@ def main():
     overlay.show_setup_needed(3)
     overlay.setupButton.click()
     assert jumped == [0, 3], jumped
+    # 分栏用的是 QTabBar：可访问性层把它报成 tab（以前那排可勾选按钮被报成 checkbox，
+    # 自动化工具只翻 checked、不发 clicked，点了只有标签亮、内容不换）。
+    for index in (1, 2, 3, 4, 0):
+        overlay._settingsTabs.setCurrentIndex(index)
+        assert overlay.settingsSections.currentIndex() == index, (
+            index, overlay.settingsSections.currentIndex())
+    # 反方向：代码里直接切页时，标签也要跟着走（保存校验失败会这么跳）
+    overlay._show_section(2)
+    assert overlay._settingsTabs.currentIndex() == 2, overlay._settingsTabs.currentIndex()
+    overlay._show_section(0)
     # 真的拿到结果就不再提示缺设置
     overlay.show({"candidates": ["在的"], "scores": [1], "best_index": 0,
                   "candidate_notes": [{"reason": "顺着问", "tradeoff": "略平淡"}],

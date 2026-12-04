@@ -11,8 +11,8 @@ from types import SimpleNamespace
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QBoxLayout, QButtonGroup, QDialog, QFileDialog, QFrame, QHBoxLayout, QMenu, QMessageBox, QPlainTextEdit,
-    QSizeGrip, QSizePolicy, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
+    QApplication, QBoxLayout, QDialog, QFileDialog, QFrame, QHBoxLayout, QMenu, QMessageBox, QPlainTextEdit,
+    QSizeGrip, QSizePolicy, QStackedWidget, QSystemTrayIcon, QTabBar, QVBoxLayout, QWidget,
 )
 from app.ui import (
     BodyLabel, CardWidget, ComboBox, EditableComboBox, IndeterminateProgressBar, LineEdit,
@@ -1091,26 +1091,30 @@ class Overlay:
         self._settingsHead = head
         page.addLayout(head)
 
-        # 分段按钮：一排五个，靠 QSS 的 :checked 表示当前栏。
+        # 分栏用 QTabBar，不用一排可勾选的 QPushButton。
+        # 以前那排按钮在 Windows UI Automation 里被报成「checkbox」，屏幕阅读器会念
+        # 「设置 · 模型，复选框，未选中」；更糟的是自动化工具走的 DoDefaultAction
+        # 只把 checked 翻过来、不发 Qt 的 clicked，于是按钮亮了、内容还是上一栏
+        # （真实 exe 实测复现）。QTabBar 对可访问性层是真正的 tab，选中动作会走
+        # setCurrentIndex，两边都一致；键盘左右键也能直接换栏。
         tabbar = QWidget()
         tabbar.setObjectName("settingsTabs")
         tabbar.setStyleSheet("QWidget#settingsTabs { background: #eef2f0; border-radius: 10px; }")
         tabs = QHBoxLayout(tabbar)
         tabs.setContentsMargins(4, 4, 4, 4)
-        tabs.setSpacing(4)
-        self._settingsGroup = QButtonGroup(self.settingsPage)
-        self._settingsGroup.setExclusive(True)
+        self._settingsTabs = QTabBar(tabbar)
+        self._settingsTabs.setObjectName("settingsTabBar")
+        self._settingsTabs.setExpanding(True)  # 五栏均分宽度，窄窗口里也不会挤成一条
+        self._settingsTabs.setDrawBase(False)
+        self._settingsTabs.setUsesScrollButtons(False)  # 320px 也放得下，别退化成左右箭头
+        self._settingsTabs.setElideMode(Qt.ElideNone)
+        self._settingsTabs.setFocusPolicy(Qt.StrongFocus)
+        self._settingsTabs.setAccessibleName("设置分栏")
         for index, name in enumerate(self._SETTINGS_TABS):
-            button = PushButton(name)
-            button.setCheckable(True)
-            button.setFixedHeight(30)
-            button.setProperty("variant", "seg")
-            button.style().unpolish(button)
-            button.style().polish(button)
-            button.setAccessibleName(f"设置 · {name}")
-            button.clicked.connect(lambda _=False, i=index: self._show_section(i))
-            self._settingsGroup.addButton(button, index)
-            tabs.addWidget(button, 1)
+            self._settingsTabs.addTab(name)
+            self._settingsTabs.setTabToolTip(index, f"设置 · {name}")
+        self._settingsTabs.currentChanged.connect(self._show_section)
+        tabs.addWidget(self._settingsTabs)
         tabwrap = QHBoxLayout()
         tabwrap.setContentsMargins(20, 0, 20, 8)
         tabwrap.addWidget(tabbar)
@@ -1133,16 +1137,17 @@ class Overlay:
         self._build_settings_models()
         self._build_settings_memory()
         self._build_settings_check()
-        self._settingsGroup.button(0).setChecked(True)
+        self._settingsTabs.setCurrentIndex(0)
         self._load_settings()
 
     def _show_section(self, index):
-        """切栏；按钮和页面一起翻，别出现「按钮亮着、内容还是上一栏」。"""
+        """切栏；tab 和页面一起翻，别出现「标签亮着、内容还是上一栏」。"""
         index = max(0, min(len(self._SETTINGS_TABS) - 1, int(index)))
         self.settingsSections.setCurrentIndex(index)
-        button = self._settingsGroup.button(index)
-        if button is not None and not button.isChecked():
-            button.setChecked(True)
+        if self._settingsTabs.currentIndex() != index:
+            self._settingsTabs.blockSignals(True)  # 避免 currentChanged 再回环一次
+            self._settingsTabs.setCurrentIndex(index)
+            self._settingsTabs.blockSignals(False)
 
     def _settings_card(self, body, title=""):
         """一栏里的一张卡片：白底圆角，标题可选。"""
