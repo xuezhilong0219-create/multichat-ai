@@ -235,6 +235,30 @@ def main():
     assert "MIT" in about and "LGPL-3.0" in about, about
     assert "jev-chat-windows" in about, about  # 上游出处：NOTICE 的硬要求
     assert "github.com" in about, about
+    # 对话框尺寸跟主窗走：助手常年是个窄条，写死 620 的对话框会把「关闭」推出屏幕。
+    for width, expect in ((320, 320), (420, 420), (640, 460)):
+        overlay.win.resize(width, 720)
+        QApplication.processEvents()
+        seen = {}
+
+        def grab_shortcuts():
+            dialog = QApplication.activeModalWidget()
+            if dialog is None:
+                return
+            seen["size"] = (dialog.width(), dialog.height())
+            # 正文每行一个标签：整段塞进一个换行标签，窗口一窄就切掉最后一行。
+            lines = [w.text() for w in dialog.findChildren(QLabel)]
+            seen["lines"] = lines
+            dialog.accept()
+
+        QTimer.singleShot(150, grab_shortcuts)
+        overlay._show_shortcuts()
+        assert seen.get("size") is not None, (width, "快捷键对话框没弹出来")
+        assert seen["size"][0] == expect, (width, seen["size"])
+        assert any("Ctrl+R" in line for line in seen["lines"]), seen["lines"]
+        assert any("F1" in line for line in seen["lines"]), seen["lines"]
+    overlay.win.resize(420, 720)
+    QApplication.processEvents()
     # 空态那行小字不能挂 tooltip：UI Automation 会把空标签的 tooltip 当成它的名字，
     # 屏幕阅读器就会在没有建议时念一句「这一屏建议的生成时间」，像是真有内容。
     overlay.show_cached(None)

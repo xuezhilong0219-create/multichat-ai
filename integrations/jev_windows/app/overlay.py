@@ -11,7 +11,8 @@ from types import SimpleNamespace
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QBoxLayout, QDialog, QFileDialog, QFrame, QHBoxLayout, QMenu, QMessageBox, QPlainTextEdit,
+    QApplication, QBoxLayout, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QMenu, QMessageBox,
+    QPlainTextEdit,
     QSizeGrip, QSizePolicy, QStackedWidget, QSystemTrayIcon, QTabBar, QVBoxLayout, QWidget,
 )
 from app.ui import (
@@ -69,6 +70,76 @@ def _fit_wrapped(widget):
         need = label.heightForWidth(label.width())
         if need > 0 and label.minimumHeight() != need:
             label.setMinimumHeight(need)
+
+
+class _FitDialog(QDialog):
+    """对话框基类：宽度一变就把换行标签重新量一遍。
+
+    对话框没有 ScrollArea 兜底，Qt 又只在 sizeHint 宽度上算一次 heightForWidth：
+    窗口窄下来后换行变多，最后一行会被切掉（300px 的快捷键说明实测少 12px）。
+    延后一拍再量——resizeEvent 里子控件还没拿到最终宽度。
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._fit_pending = False
+
+    def _queue_fit(self):
+        if self._fit_pending:
+            return
+        self._fit_pending = True
+        QTimer.singleShot(0, self._run_fit)
+
+    def _run_fit(self):
+        self._fit_pending = False
+        _fit_wrapped(self)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._queue_fit()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._queue_fit()
+
+
+def _dialog_size(win, width=460, height=520):
+    """对话框开多大：宽度跟主窗走，高度不超过屏幕可用区域。
+
+    助手常年是个 320~440 宽的窄条贴在聊天窗口边上，写死 600x650 的对话框在窄屏上
+    比主窗宽一倍，边缘直接推出屏幕——用户看不到「关闭」，只能按 Esc 碰运气。
+    """
+    width = max(300, min(int(win.width()) if win is not None else width, width))
+    screen = win.screen() if win is not None else QApplication.primaryScreen()
+    avail = screen.availableGeometry() if screen is not None else None
+    if avail is not None:
+        height = min(height, max(240, avail.height() - 80))
+    return width, height
+
+
+def _settle_dialog(dialog, width, height):
+    """先按算好的尺寸开，再按内容的真实最小高度兜底。
+
+    窄窗口里同一段说明会多折几行，写死的高度装不下——Qt 不会因此报错，它只是把最后
+    一段话压掉（320px 的「关于」实测底部两行被切）。这里量一遍最小高度，不够就撑高，
+    但不超过屏幕可用区域，免得对话框高到看不见按钮。
+    """
+    dialog.resize(width, height)
+    layout = dialog.layout()
+    if layout is not None:
+        layout.activate()
+    need = dialog.minimumSizeHint().height()
+    screen = dialog.screen() or QApplication.primaryScreen()
+    avail = screen.availableGeometry().height() if screen is not None else height
+    dialog.resize(width, max(height, min(need, max(240, avail - 80))))
+
+
+def _dialog_body(dialog, spacing=10):
+    """对话框统一的留白与间距：四个对话框以前各写一套，窄屏下边距还不一样。"""
+    layout = QVBoxLayout(dialog)
+    layout.setContentsMargins(18, 16, 18, 14)
+    layout.setSpacing(spacing)
+    return layout
 
 
 def _label(text="", size=14, color=None, bold=False, parent=None):
@@ -713,21 +784,28 @@ class Overlay:
             self.on_details()
 
     def _show_shortcuts(self):
-        body = "\n".join(f"{keys}    {what}" for keys, what in self.SHORTCUTS)
-        dialog = QDialog(self.win)
+        """快捷键表。每行一个标签：整段塞进一个换行标签，窗口一窄就切掉最后一行。"""
+        dialog = _FitDialog(self.win)
         dialog.setWindowTitle("键盘快捷键")
-        dialog.resize(420, 240)
-        box = QVBoxLayout(dialog)
-        box.setContentsMargins(18, 16, 18, 14)
-        box.setSpacing(10)
-        box.addWidget(_label(body, 13))
+        box = _dialog_body(dialog, 8)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(6)
+        grid.setColumnStretch(1, 1)
+        for row, (keys, what) in enumerate(self.SHORTCUTS):
+            # 键名一列右对齐、说明一列左对齐：以前是「Ctrl+1 / Ctrl+2 / Ctrl+3」后面跟空格，
+            # 长键名把说明顶到不等宽的位置，读起来像断开的句子。
+            grid.addWidget(_label(keys, 12, "#24382d", True), row, 0, Qt.AlignRight | Qt.AlignTop)
+            grid.addWidget(_label(what, 13, "#42574a"), row, 1)
+        box.addLayout(grid)
         note = _label("快捷键只在助手窗口是当前窗口时生效；切到聊天软件后还能用全局呼出键把它叫回来。",
                       12, _MUTED)
-        note.setWordWrap(True)
         box.addWidget(note)
-        close = PushButton("知道了")
+        box.addStretch(1)
+        close = PrimaryPushButton("知道了")
         close.clicked.connect(dialog.accept)
         box.addWidget(close)
+        _settle_dialog(dialog, *_dialog_size(self.win, 460, 320))
         dialog.exec()
 
     def _install_hotkey(self):
@@ -2386,10 +2464,9 @@ class Overlay:
         他不需要先想清楚该去哪个页面找。
         """
         text = self._diagnostic_report()
-        dialog = QDialog(self.win)
+        dialog = _FitDialog(self.win)
         dialog.setWindowTitle("MultiChat AI · 诊断信息")
-        dialog.resize(620, 560)
-        layout = QVBoxLayout(dialog)
+        layout = _dialog_body(dialog)
         layout.addWidget(_label("诊断信息", 18, "#24382d", True))
         layout.addWidget(_label(
             "这份内容不含密钥，也不含聊天原文，可以直接粘给别人。"
@@ -2397,8 +2474,9 @@ class Overlay:
         editor = QPlainTextEdit(dialog)
         editor.setReadOnly(True)
         editor.setPlainText(text)
-        layout.addWidget(editor)
-        row = QHBoxLayout()
+        layout.addWidget(editor, 1)
+        row = QBoxLayout(QBoxLayout.LeftToRight)
+        row.setSpacing(8)
         copy = PrimaryPushButton("复制全部", dialog)
 
         def copy_all():
@@ -2415,6 +2493,12 @@ class Overlay:
         close.clicked.connect(dialog.accept)
         row.addWidget(close)
         layout.addLayout(row)
+        width, height = _dialog_size(self.win, 620, 560)
+        if width < 460:
+            # 三个按钮横排要 300 出头；主窗窄到 320 时对话框只有 318，按钮文字会被挤掉。
+            row.setDirection(QBoxLayout.TopToBottom)
+            row.setStretch(2, 0)
+        _settle_dialog(dialog, width, height)
         dialog.exec()
 
     def _show_about(self):
@@ -2423,12 +2507,9 @@ class Overlay:
         上游 NOTICE 明文要求分发时在产品里注明出处，所以这里不是可选的装饰；
         仓库地址与许可说明都在本地，不联网、不请求任何服务。
         """
-        dialog = QDialog(self.win)
+        dialog = _FitDialog(self.win)
         dialog.setWindowTitle("关于 MultiChat AI")
-        # 跟着主窗走：助手常年是个 320~440 的窄条，460 的对话框在窄屏上会被推出屏幕。
-        dialog.resize(max(320, min(self.win.width(), 520)), 500)
-        layout = QVBoxLayout(dialog)
-        layout.setSpacing(10)
+        layout = _dialog_body(dialog)
         layout.addWidget(_label("MultiChat AI", 22, "#24382d", True))
         layout.addWidget(_label(f"Windows 桌面版 · v{VERSION}", 12, _MUTED))
         intro = _label("读屏幕上的单聊窗口，给出可以直接发送的回复建议。\n"
@@ -2469,6 +2550,12 @@ class Overlay:
         close.clicked.connect(dialog.accept)
         row.addWidget(close)
         layout.addLayout(row)
+        width, height = _dialog_size(self.win, 520, 520)
+        if width < 380:
+            # 「复制仓库地址」和「关闭」横排要 240 出头，320 主窗的对话框里放不下。
+            row.setDirection(QBoxLayout.TopToBottom)
+            row.setStretch(1, 0)
+        _settle_dialog(dialog, width, height)
         dialog.exec()
 
     def open_settings(self, section=0):
@@ -3225,20 +3312,20 @@ class Overlay:
                             "未生成可用回复，请等待下一条新消息。", "warning" if reading else "error")
 
     def show_details(self, content, heading="详细分析"):
-        dialog = QDialog(self.win)
+        dialog = _FitDialog(self.win)
         dialog.setWindowTitle("MultiChat AI · " + heading)
-        dialog.resize(600, 650)
-        layout = QVBoxLayout(dialog)
+        layout = _dialog_body(dialog)
         layout.addWidget(_label(heading, 20, "#24382d", True))
         editor = QPlainTextEdit(dialog)
         editor.setReadOnly(True)
         editor.setPlainText(content)
-        layout.addWidget(editor)
+        layout.addWidget(editor, 1)
         note = _label("模型估计仅供参考；请结合已核对原文和真实行动判断。", 11, _MUTED)
         layout.addWidget(note)
         close = PushButton("关闭", dialog)
         close.clicked.connect(dialog.accept)
         layout.addWidget(close)
+        _settle_dialog(dialog, *_dialog_size(self.win, 600, 650))
         dialog.exec()
 
     def _clear_cards(self):
