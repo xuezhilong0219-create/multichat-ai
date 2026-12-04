@@ -1,0 +1,24 @@
+{
+  "expected_error": null,
+  "kind": "analysis_result",
+  "payload": {
+    "boundary": "explicit_refusal",
+    "candidates": [],
+    "facts": [
+      "对方原话：别再找我了"
+    ],
+    "hypotheses": [],
+    "intent": "明确拒绝继续联系",
+    "intent_confidence": null,
+    "next_step": "把聊天归档，至少近期不再发起",
+    "question": "",
+    "ranking_status": "unavailable",
+    "recommendation": "停止推进，不回复或只回一句收到",
+    "session_revision": 4,
+    "stop_condition": "她已经给出明确边界，本轮到此为止",
+    "strategy": "收线",
+    "strategy_decision": null,
+    "support": "她已经明确说了别再联系，这一步不需要再解释。",
+    "unknowns": []
+  }
+}

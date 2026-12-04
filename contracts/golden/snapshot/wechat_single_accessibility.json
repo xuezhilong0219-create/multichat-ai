@@ -1,0 +1,52 @@
+{
+  "expected_error": null,
+  "kind": "conversation_snapshot",
+  "payload": {
+    "adapter_version": "win-wechat/0.1.0",
+    "captured_at": "2026-12-03T10:20:30+08:00",
+    "conversation_id": "wxid_xiaoyu",
+    "conversation_title": "小雨",
+    "is_group": false,
+    "messages": [
+      {
+        "confidence": 1.0,
+        "content": "今天下班好晚",
+        "content_type": "text",
+        "ordinal": 0,
+        "sender": "other",
+        "sender_label": "",
+        "timestamp": "2026-12-03T19:40:00+08:00"
+      },
+      {
+        "confidence": 1.0,
+        "content": "辛苦 吃饭了吗",
+        "content_type": "text",
+        "ordinal": 1,
+        "sender": "me",
+        "sender_label": "",
+        "timestamp": "2026-12-03T19:41:00+08:00"
+      },
+      {
+        "confidence": 1.0,
+        "content": "还没 刚到家",
+        "content_type": "text",
+        "ordinal": 2,
+        "sender": "other",
+        "sender_label": "",
+        "timestamp": "2026-12-03T19:45:00+08:00"
+      },
+      {
+        "confidence": 1.0,
+        "content": "你那边也这么忙？",
+        "content_type": "text",
+        "ordinal": 3,
+        "sender": "other",
+        "sender_label": "",
+        "timestamp": "2026-12-03T19:45:30+08:00"
+      }
+    ],
+    "platform": "wechat",
+    "source": "accessibility",
+    "window_identity": "hwnd:0x0012A3F0"
+  }
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "MultiChat AI 知识库"
+  short_description: "为 MultiChat AI 的分析管道提供关系与沟通知识、证据边界和话术编排规则"
+  default_prompt: "使用 $goutoujunshi 按当前对话场景检索相关知识，给出可核对的判断和可直接发送的话术。"

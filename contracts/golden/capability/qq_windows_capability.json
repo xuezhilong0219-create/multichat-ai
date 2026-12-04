@@ -1,0 +1,26 @@
+{
+  "expected_error": null,
+  "kind": "capability_set",
+  "payload": {
+    "client_version": "QQNT 9.9.7",
+    "features": {
+      "draft_fill": {
+        "notes": "坐标填入，尚缺回读校验",
+        "status": "pending_device",
+        "verified_on": ""
+      },
+      "group_chat": {
+        "notes": "识别到群聊会跳过",
+        "status": "pending_device",
+        "verified_on": ""
+      },
+      "single_chat": {
+        "notes": "主面板内嵌单聊",
+        "status": "verified",
+        "verified_on": "Windows 10 22H2 / QQNT 9.9.7 / 100% 缩放"
+      }
+    },
+    "level": "adapter",
+    "platform_id": "qq"
+  }
+}

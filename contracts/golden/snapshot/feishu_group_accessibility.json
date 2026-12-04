@@ -1,0 +1,52 @@
+{
+  "expected_error": null,
+  "kind": "conversation_snapshot",
+  "payload": {
+    "adapter_version": "android-feishu/0.1.0",
+    "captured_at": "2026-12-03T10:20:30+08:00",
+    "conversation_id": "oc_7f3a",
+    "conversation_title": "周末搭子（12）",
+    "is_group": true,
+    "messages": [
+      {
+        "confidence": 1.0,
+        "content": "周五晚上有人一起吗",
+        "content_type": "text",
+        "ordinal": 0,
+        "sender": "other",
+        "sender_label": "老K",
+        "timestamp": null
+      },
+      {
+        "confidence": 1.0,
+        "content": "我看看时间",
+        "content_type": "text",
+        "ordinal": 1,
+        "sender": "me",
+        "sender_label": "",
+        "timestamp": null
+      },
+      {
+        "confidence": 1.0,
+        "content": "我可以",
+        "content_type": "text",
+        "ordinal": 2,
+        "sender": "other",
+        "sender_label": "阿哲",
+        "timestamp": null
+      },
+      {
+        "confidence": 1.0,
+        "content": "那定七点？",
+        "content_type": "text",
+        "ordinal": 3,
+        "sender": "other",
+        "sender_label": "老K",
+        "timestamp": null
+      }
+    ],
+    "platform": "feishu",
+    "source": "accessibility",
+    "window_identity": ""
+  }
+}

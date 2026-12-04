@@ -1,0 +1,26 @@
+{
+  "expected_error": "NEEDS_OCR",
+  "kind": "analysis_request",
+  "payload": {
+    "background": "同事介绍认识，聊了三周",
+    "consent_token": "ct_2026_1203_a1b2",
+    "contact_id": "wechat:wxid_xiaoyu",
+    "context_limit": 20,
+    "relationship_goal": "自然接话",
+    "relationship_stage": "了解中",
+    "scene": "daily",
+    "snapshot": {
+      "adapter_version": "win-wechat/0.1.0",
+      "captured_at": "2026-12-03T10:20:30+08:00",
+      "conversation_id": "wxid_xiaoyu",
+      "conversation_title": "小雨",
+      "is_group": false,
+      "messages": [],
+      "platform": "wechat",
+      "source": "accessibility",
+      "window_identity": "hwnd:0x0012A3F0"
+    },
+    "strategy_engine": "none",
+    "style": "说话短，少用感叹号"
+  }
+}

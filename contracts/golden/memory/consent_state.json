@@ -1,0 +1,11 @@
+{
+  "expected_error": null,
+  "kind": "consent_state",
+  "payload": {
+    "granted": true,
+    "granted_at": "2026-11-30T21:00:00+08:00",
+    "paused": false,
+    "policy_version": "1",
+    "token": "ct_2026_1203_a1b2"
+  }
+}

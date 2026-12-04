@@ -1,0 +1,17 @@
+{
+  "expected_error": null,
+  "kind": "contact_profile",
+  "payload": {
+    "background": "同事介绍，聊了三周",
+    "contact_id": "wxid_xiaoyu",
+    "goal": "自然接话",
+    "label": "小雨",
+    "linked_ids": [
+      "qq:qq_8899"
+    ],
+    "notes": "不喜欢被追问行程",
+    "platform": "wechat",
+    "stage": "了解中",
+    "updated_at": "2026-12-03T10:20:30+08:00"
+  }
+}

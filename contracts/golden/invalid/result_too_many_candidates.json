@@ -1,0 +1,70 @@
+{
+  "expected_error": "INVALID_FIELD",
+  "kind": "analysis_result",
+  "payload": {
+    "boundary": "",
+    "candidates": [
+      {
+        "reason": "",
+        "text": "候选0",
+        "tradeoff": "",
+        "weight": null
+      },
+      {
+        "reason": "",
+        "text": "候选1",
+        "tradeoff": "",
+        "weight": null
+      },
+      {
+        "reason": "",
+        "text": "候选2",
+        "tradeoff": "",
+        "weight": null
+      },
+      {
+        "reason": "",
+        "text": "候选3",
+        "tradeoff": "",
+        "weight": null
+      }
+    ],
+    "facts": [
+      "对方主动说“刚到家”",
+      "对方反问“你那边也这么忙？”"
+    ],
+    "hypotheses": [
+      "想找人接话",
+      "想确认你也忙不忙"
+    ],
+    "intent": "可能想接着聊，也可能只是顺口问一句",
+    "intent_confidence": 0.62,
+    "next_step": "等她回一句，再看要不要提周末",
+    "question": "",
+    "ranking_status": "ranked",
+    "recommendation": "先接住她的累，再轻轻推一句自己的状态",
+    "session_revision": 3,
+    "stop_condition": "她只回单字或隔很久才回时收线",
+    "strategy": "轻推",
+    "strategy_decision": {
+      "confidence": 0.62,
+      "engine": "none",
+      "facts": [
+        "对方连续两条都在说自己的状态",
+        "最后一条是开放式提问"
+      ],
+      "method": "model_self_report",
+      "model": "deepseek-flash",
+      "probabilities": {
+        "承接": 0.31,
+        "澄清": 0.07,
+        "轻推": 0.62
+      },
+      "strategy": "轻推"
+    },
+    "support": "她不是不想聊，是刚到家还没缓过来。",
+    "unknowns": [
+      "她今晚是否还有精力聊天"
+    ]
+  }
+}

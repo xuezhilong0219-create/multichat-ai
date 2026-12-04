@@ -1,0 +1,20 @@
+# 统一换行：仓库里一律 LF，检出到 Windows 也还是 LF。
+# 唯一的例外是 .bat / .cmd / .ps1——cmd.exe 解析批处理时依赖 CRLF，
+# 尤其是 goto 标签，LF-only 的 .bat 在某些 Windows 版本上会跳错位置。
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# 二进制，别做任何换行转换
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.onnx binary
+*.zip binary
+*.exe binary
+*.dll binary
+*.pyd binary

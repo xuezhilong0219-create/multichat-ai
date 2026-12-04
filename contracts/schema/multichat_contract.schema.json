@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://multichat.local/schema/multichat_contract.schema.json",
+  "title": "MultiChat AI 跨端契约",
+  "description": "规范源是 multichat_core/models.py；本文件给外部实现做校验与代码生成。required 列表与 enum 取值由 tests/test_core_contract.py 与 golden 样本逐键比对，禁止手改漂移。",
+  "$defs": {
+    "Message": {
+      "type": "object",
+      "required": ["sender", "sender_label", "content", "content_type", "timestamp", "confidence", "ordinal"],
+      "properties": {
+        "sender": {"enum": ["me", "other", "unknown"]},
+        "sender_label": {"type": "string", "maxLength": 40},
+        "content": {"type": "string", "minLength": 1, "maxLength": 4000},
+        "content_type": {"enum": ["text", "image", "emoji", "voice_transcript", "system"]},
+        "timestamp": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}"},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "ordinal": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": false
+    },
+    "ConversationSnapshot": {
+      "type": "object",
+      "required": ["platform", "conversation_id", "conversation_title", "messages", "captured_at",
+                   "source", "adapter_version", "window_identity", "is_group"],
+      "properties": {
+        "platform": {"type": "string", "minLength": 1, "maxLength": 32},
+        "conversation_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "conversation_title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "messages": {"type": "array", "maxItems": 200, "items": {"$ref": "#/$defs/Message"}},
+        "captured_at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}"},
+        "source": {"enum": ["official_api", "accessibility", "window_ocr", "screenshot_ocr", "manual_text"]},
+        "adapter_version": {"type": "string", "minLength": 1, "maxLength": 64},
+        "window_identity": {"type": "string", "maxLength": 256},
+        "is_group": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "AnalysisRequest": {
+      "type": "object",
+      "required": ["snapshot", "scene", "consent_token", "contact_id", "strategy_engine",
+                   "context_limit", "style", "relationship_stage", "relationship_goal", "background"],
+      "properties": {
+        "snapshot": {"$ref": "#/$defs/ConversationSnapshot"},
+        "scene": {"enum": ["daily", "invite", "conflict", "invest_exit"]},
+        "consent_token": {"type": "string", "maxLength": 128},
+        "contact_id": {"type": "string", "maxLength": 64},
+        "strategy_engine": {"enum": ["deepseek", "none"]},
+        "context_limit": {"type": "integer", "minimum": 4, "maximum": 60},
+        "style": {"type": "string", "maxLength": 200},
+        "relationship_stage": {"enum": ["未填写", "初识", "了解中", "暧昧", "约会中", "伴侣", "关系结束"]},
+        "relationship_goal": {"enum": ["自然接话", "主动邀约", "澄清关系", "修复冲突", "减少投入", "结束联系"]},
+        "background": {"type": "string", "maxLength": 3000}
+      },
+      "additionalProperties": false
+    },
+    "Candidate": {
+      "type": "object",
+      "required": ["text", "reason", "tradeoff", "weight"],
+      "properties": {
+        "text": {"type": "string", "minLength": 1, "maxLength": 100},
+        "reason": {"type": "string", "maxLength": 300},
+        "tradeoff": {"type": "string", "maxLength": 300},
+        "weight": {"type": ["number", "null"], "minimum": 0, "maximum": 100}
+      },
+      "additionalProperties": false
+    },
+    "StrategyDecision": {
+      "type": "object",
+      "required": ["engine", "model", "strategy", "method", "confidence", "probabilities", "facts"],
+      "properties": {
+        "engine": {"enum": ["deepseek", "none"]},
+        "model": {"type": "string", "minLength": 1, "maxLength": 160},
+        "strategy": {"enum": ["承接", "降压", "调侃", "轻推", "约见", "澄清", "收线"]},
+        "method": {"type": "string", "maxLength": 48},
+        "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "probabilities": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0, "maximum": 1}},
+        "facts": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 500}}
+      },
+      "additionalProperties": false
+    },
+    "AnalysisResult": {
+      "type": "object",
+      "required": ["support", "intent", "intent_confidence", "facts", "hypotheses", "unknowns",
+                   "strategy", "recommendation", "next_step", "stop_condition", "question",
+                   "candidates", "strategy_decision", "ranking_status", "session_revision", "boundary"],
+      "properties": {
+        "support": {"type": "string", "maxLength": 300},
+        "intent": {"type": "string", "minLength": 1, "maxLength": 80},
+        "intent_confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "facts": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 500}},
+        "hypotheses": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 500}},
+        "unknowns": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 500}},
+        "strategy": {"enum": ["承接", "降压", "调侃", "轻推", "约见", "澄清", "收线"]},
+        "recommendation": {"type": "string", "maxLength": 300},
+        "next_step": {"type": "string", "maxLength": 300},
+        "stop_condition": {"type": "string", "maxLength": 300},
+        "question": {"type": "string", "maxLength": 300},
+        "candidates": {"type": "array", "maxItems": 3, "items": {"$ref": "#/$defs/Candidate"}},
+        "strategy_decision": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/StrategyDecision"}]},
+        "ranking_status": {"enum": ["ranked", "unavailable"]},
+        "session_revision": {"type": "integer", "minimum": 0},
+        "boundary": {"type": "string", "maxLength": 48}
+      },
+      "additionalProperties": false
+    },
+    "ContactProfile": {
+      "type": "object",
+      "required": ["platform", "contact_id", "label", "stage", "goal", "background", "notes",
+                   "linked_ids", "updated_at"],
+      "properties": {
+        "platform": {"type": "string", "minLength": 1, "maxLength": 32},
+        "contact_id": {"type": "string", "minLength": 1, "maxLength": 64},
+        "label": {"type": "string", "minLength": 1, "maxLength": 40},
+        "stage": {"enum": ["未填写", "初识", "了解中", "暧昧", "约会中", "伴侣", "关系结束"]},
+        "goal": {"enum": ["自然接话", "主动邀约", "澄清关系", "修复冲突", "减少投入", "结束联系"]},
+        "background": {"type": "string", "maxLength": 3000},
+        "notes": {"type": "string", "maxLength": 3000},
+        "linked_ids": {"type": "array", "items": {"type": "string", "pattern": "^[^:]+:[^:]+$"}},
+        "updated_at": {"type": "string", "maxLength": 64}
+      },
+      "additionalProperties": false
+    },
+    "ConsentState": {
+      "type": "object",
+      "required": ["granted", "paused", "policy_version", "granted_at", "token"],
+      "properties": {
+        "granted": {"type": "boolean"},
+        "paused": {"type": "boolean"},
+        "policy_version": {"type": "string", "minLength": 1, "maxLength": 16},
+        "granted_at": {"type": "string", "maxLength": 64},
+        "token": {"type": "string", "maxLength": 128}
+      },
+      "additionalProperties": false
+    },
+    "FeatureCapability": {
+      "type": "object",
+      "required": ["status", "verified_on", "notes"],
+      "properties": {
+        "status": {"enum": ["verified", "pending_device"]},
+        "verified_on": {"type": "string", "maxLength": 160},
+        "notes": {"type": "string", "maxLength": 300}
+      },
+      "additionalProperties": false
+    },
+    "CapabilitySet": {
+      "type": "object",
+      "required": ["platform_id", "level", "client_version", "features"],
+      "properties": {
+        "platform_id": {"type": "string", "minLength": 1, "maxLength": 32},
+        "level": {"enum": ["official_api", "adapter", "manual", "unsupported"]},
+        "client_version": {"type": "string", "maxLength": 64},
+        "features": {"type": "object", "additionalProperties": {"$ref": "#/$defs/FeatureCapability"}}
+      },
+      "additionalProperties": false
+    }
+  }
+}

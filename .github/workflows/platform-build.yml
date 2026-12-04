@@ -1,0 +1,117 @@
+name: Windows preview package
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional preview release tag, for example v0.1.0-preview"
+        required: false
+        type: string
+  push:
+    paths:
+      - "integrations/jev_windows/**"
+      - "multichat_core/**"
+      - "contracts/**"
+      - "scripts/gen_contract_golden.py"
+      - "PRIVACY.md"
+      - "tests/**"
+      - ".github/workflows/platform-build.yml"
+  pull_request:
+    paths:
+      - "integrations/jev_windows/**"
+      - "multichat_core/**"
+      - "contracts/**"
+      - "scripts/gen_contract_golden.py"
+      - "PRIVACY.md"
+      - "tests/**"
+      - ".github/workflows/platform-build.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: integrations/jev_windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements.txt pyinstaller
+      - name: Compile every module
+        run: python -m compileall -q app core main.py
+      - name: Module self-checks
+        run: |
+          python -B -m core.providers
+          python -B app/diagnostics.py
+      - name: Import every UI module
+        run: python -c "import app.overlay, app.review, app.replyedit, app.debugwin, app.ui, core.experience, core.model_list"
+      - name: Offscreen UI smoke test
+        run: python -B check_ui.py
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - name: Windows-specific unit tests
+        working-directory: .
+        run: python -B -m unittest discover -s tests -v
+      - name: Contract golden files must be reproducible
+        working-directory: .
+        run: |
+          python -B scripts/gen_contract_golden.py
+          python -B -m multichat_core.contract
+          git diff --exit-code -- contracts/
+      - run: pyinstaller --noconfirm --clean multichat.spec
+      - name: Create Windows ZIP
+        shell: pwsh
+        run: |
+          Copy-Item README.md dist/multichat-ai-windows/README.md
+          Copy-Item LICENSE dist/multichat-ai-windows/LICENSE
+          Copy-Item NOTICE dist/multichat-ai-windows/NOTICE
+          Compress-Archive -Path dist/multichat-ai-windows -DestinationPath dist/multichat-ai-windows-preview.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: multichat-ai-windows-preview
+          path: integrations/jev_windows/dist/multichat-ai-windows-preview.zip
+
+  release:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' }}
+    needs: [windows]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+      - name: Verify and name release files
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-preview$ ]]
+          mkdir -p publish
+          cp release-assets/multichat-ai-windows-preview/multichat-ai-windows-preview.zip publish/
+          test -s publish/multichat-ai-windows-preview.zip
+          (cd publish && sha256sum *.zip > SHA256SUMS.txt)
+      - name: Publish preview release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<'EOF'
+          ## Windows 预览包 / Windows preview package
+
+          - **Windows:** `multichat-ai-windows-preview.zip` — 解压后保持整个目录完整，从里面运行 `multichat-ai-windows.exe`。解压单个 exe 会缺依赖。
+
+          这是 Windows 桌面 AI 回复助手：读取屏幕上正在聊天的窗口（微信 / QQ / TT语音，单聊），生成 1–3 条可以直接发送的回复，由你改、由你复制、由你按发送。
+
+          - **永不自动发送**：填入只是把草稿放进输入框，按发送键的永远是你。
+          - **不读聊天软件数据库、不注入、不破协议**：只读屏幕像素。
+          - **不建服务端**：对话只发给你自己配置的模型服务商。
+          - 不含任何 GPL 组件，只受 MIT 与 LGPL-3.0 约束；详见 `NOTICE`。
+
+          已知限制见 README 与 `docs/limits.md`：只在 100%–150% 缩放的 Windows 上验证过单聊窗口；QQ 只支持主面板内嵌聊天；群聊不做分析。下载后请核对 `SHA256SUMS.txt`。
+          EOF
+          gh release create "$RELEASE_TAG" publish/* --target "$GITHUB_SHA" --latest --title "MultiChat AI $RELEASE_TAG" --notes-file release-notes.md

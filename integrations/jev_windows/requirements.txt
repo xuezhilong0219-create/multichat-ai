@@ -1,0 +1,13 @@
+# ASCII only: pip on Chinese Windows decodes this file as GBK and chokes on UTF-8 comments.
+rapidocr-onnxruntime>=1.4,<2  # offline Chinese OCR; 1.2.x rejects det_limit_* ctor args and 1.4.x has no text_detector attr, so pin 1.4; all 1.4.x require Python <3.13 - on 3.13+ pip silently falls back to 1.2.3 (KeyError at startup)
+numpy                         # frames are numpy arrays; chat-area detection is all numpy
+windows-capture               # Windows Graphics Capture, captures GPU-composited windows
+PySide6>=6.6                  # overlay UI; LGPL, dynamically linked (no GPL widget pack)
+pillow                        # ImageGrab: screenshot the input box to confirm a paste landed
+
+# No model SDKs: multichat_core/llm.py speaks the three HTTP protocols with the
+# standard library, so one fewer dependency and one fewer supply-chain surface.
+
+# optional, only for the two old UIA probes (already disproved; install to reproduce)
+# uiautomation                # probe_win.py / probe_win2.py
+# winsdk                      # probe_notify.py

@@ -1,0 +1,53 @@
+Jev 聊天助手 Windows 版 (jev-chat-windows)
+Copyright (c) 2026 rezoch340 and the jev-chat contributors
+https://github.com/jev-chat/jev-chat-windows
+
+本项目在窗口采集、悬浮窗与填入链路上参考了 Jev 聊天助手
+（https://github.com/jev-chat/jev-chat-jarvis）的 Windows 移植，相关上游代码版权归
+Finderchangchang and the jev-chat contributors 所有。当前版本已移除该上游的判断接口与题库，
+策略、排序和起草全部由用户配置的 OpenAI 兼容开源权重模型完成。
+
+本项目自身代码以 MIT 协议开源（见 LICENSE）。
+
+- 允许个人和商业使用、修改、再分发、集成到自有产品中，无需付费或事先授权。
+- 分发或商用时，必须保留 LICENSE 与本 NOTICE 文件，并在产品的「关于」页、说明文档或发布页中注明出处。
+  推荐写法：基于 jev-chat-windows（https://github.com/jev-chat/jev-chat-windows）二次开发 / 集成。
+- 不得使用「jev-chat-windows」「Jev 聊天助手」「jev-chat」名称或 chatjevs.com 域名暗示由原作者出品或背书。
+
+注意：上面三条只约束本项目自己的代码。Windows 发布包（PyInstaller 打的 zip）里的界面
+全部是纯 PySide6 自绘组件（LGPL-3.0，动态链接），不包含任何 GPL 组件，因此发布包整体只受
+MIT 与 LGPL-3.0 约束，可以商用。
+
+## 第三方组件
+
+| 组件 | 许可证 | 备注 |
+| --- | --- | --- |
+| PySide6 | LGPL-3.0 | Qt for Python 官方绑定（动态链接，发布包附带其许可证文本） |
+| RapidOCR (rapidocr-onnxruntime) | Apache-2.0 | 离线中文 OCR |
+| windows-capture | MIT | Windows Graphics Capture 的 Python 绑定 |
+| numpy | BSD-3-Clause | 帧数据与聊天区检测 |
+| Pillow | HPND | 截取输入框像素核对填入结果 |
+
+各组件的完整许可证文本以其官方发行包（PyPI / 官网）为准，本文件不逐一转载。
+
+---
+
+This project's own code is licensed under the MIT License (see LICENSE).
+Commercial use, modification and redistribution of this project's code are
+permitted. When you distribute or commercialize this software or a
+derivative, keep the LICENSE and this NOTICE, and credit the source, e.g.
+"Based on jev-chat-windows (https://github.com/jev-chat/jev-chat-windows)".
+Do not use the project name, "Jev Chat Assistant", "jev-chat" or the
+chatjevs.com domain to imply endorsement by the original authors.
+
+This project's window-capture and fill code references the Windows port of
+Jev Chat Assistant (https://github.com/jev-chat/jev-chat-jarvis); that
+upstream code is copyright Finderchangchang and the jev-chat contributors.
+The current Windows build no longer ships the upstream decision client or
+question set; strategy, ranking and drafting are performed by the user's
+configured OpenAI-compatible open-weight model.
+
+Note: the Windows release zip ships no GPL component. Its entire UI is
+built from plain PySide6 widgets drawn in this repository, and PySide6 is
+LGPL-3.0 and dynamically linked, so the package as a whole is bound only by
+MIT (this project) and LGPL-3.0 (Qt for Python). Commercial use is allowed.

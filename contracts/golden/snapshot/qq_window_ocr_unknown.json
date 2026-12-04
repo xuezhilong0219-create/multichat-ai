@@ -1,0 +1,43 @@
+{
+  "expected_error": null,
+  "kind": "conversation_snapshot",
+  "payload": {
+    "adapter_version": "win-qqnt/0.1.0",
+    "captured_at": "2026-12-03T10:20:30+08:00",
+    "conversation_id": "qq_8899",
+    "conversation_title": "阿哲",
+    "is_group": false,
+    "messages": [
+      {
+        "confidence": 0.93,
+        "content": "在吗",
+        "content_type": "text",
+        "ordinal": 0,
+        "sender": "other",
+        "sender_label": "",
+        "timestamp": null
+      },
+      {
+        "confidence": 0.55,
+        "content": "在的",
+        "content_type": "text",
+        "ordinal": 1,
+        "sender": "unknown",
+        "sender_label": "",
+        "timestamp": null
+      },
+      {
+        "confidence": 0.88,
+        "content": "周末有空吗",
+        "content_type": "text",
+        "ordinal": 2,
+        "sender": "other",
+        "sender_label": "",
+        "timestamp": null
+      }
+    ],
+    "platform": "qq",
+    "source": "window_ocr",
+    "window_identity": "hwnd:0x000B7C11"
+  }
+}

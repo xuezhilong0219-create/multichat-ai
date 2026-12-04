@@ -1,0 +1,138 @@
+# -*- coding: utf-8 -*-
+"""Headless construction smoke test for the packaged Qt views."""
+import os
+import time
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QLabel
+
+import main as windows_main  # smoke-import the actual Windows capture/fill orchestration
+from app import diagnostics, verify
+from app.overlay import Overlay
+from app.review import ReviewDialog
+from app.replyedit import ReplyEditDialog
+
+
+def main():
+    overlay = Overlay(on_fill=lambda _text: None, result_of=lambda _title: None)
+    overlay.open_settings()
+    # 诊断包：不联网，只验证拼装与剪贴板这一跳
+    overlay._check_rows = [diagnostics.Check(diagnostics.OK, "起草密钥已填写", "来源：DeepSeek")]
+    overlay._copy_report()
+    copied = overlay.app.clipboard().text()
+    assert copied.startswith("MultiChat AI"), copied[:40]
+    assert "[自检]" in copied and "[配置]" in copied and "[最近的错误]" in copied
+    assert "目标应用：" in copied
+    overlay._back_home()
+    overlay.show({"candidates": ["好，周六见", "行，周六见"], "best_index": 0,
+                  "scores": [.6, .4], "goutou": {"intent": "可能愿意继续聊",
+                  "action": "先承接", "facts": ["对方说周六见"]}})
+    # 填不进去不该是死路：候选进剪贴板，用户自己粘一下
+    def _boom(_text):
+        raise RuntimeError("会话已切换")
+
+    overlay.on_fill = _boom
+    overlay._fill(0)
+    assert overlay.app.clipboard().text() == "好，周六见", overlay.app.clipboard().text()
+    assert "粘贴" in overlay.status.text(), overlay.status.text()
+    overlay.on_fill = lambda _text: None
+    # 边界命中：零候选是刻意不生成，不能显示成「暂时没有可用的回复」
+    overlay.show({"candidates": [], "best_index": None, "scores": [],
+                  "boundary": "explicit_refusal",
+                  "goutou": {"intent": "明确拒绝继续联系", "action": "尊重对方停止联系的要求",
+                             "facts": ["对方说别再联系我了"]}})
+    assert overlay._boundary == "explicit_refusal"
+    assert "没有调用模型" in overlay.strategyInfo.text()
+    if windows_main.settings.has_key():
+        assert "说到这儿" in overlay.emptyTitle.text(), overlay.emptyTitle.text()
+        assert "刻意不生成回复" in overlay.status.text()
+    overlay.set_chat("测试会话")
+    overlay.log_message("her", "仅属于上一应用", chat="测试会话")
+    overlay.reset_chat_state()
+    assert not overlay.current_chat() and not overlay.feeds and not overlay.cands
+    overlay.set_session_mode("phone_only", "薄雾漫漫", "TT语音")
+    assert overlay.analyzeButton.text() == "从手机粘贴并分析"
+    assert "电脑端没有正文" in overlay.emptyTitle.text()
+    assert not overlay.rescanButton.isHidden()
+    empty_review = ReviewDialog("薄雾漫漫", [], overlay.win,
+                                history_of=lambda: [],
+                                revision_of=lambda: 0, app_name="TT语音")
+    assert empty_review.windowTitle().startswith("补充聊天记录")
+    empty_review.editor.setPlainText("[2026/11/2 14:53] 对方: 明天有空吗？")
+    empty_review._normalize()
+    assert empty_review.editor.toPlainText() == "对方：明天有空吗？"
+    empty_review._confirm()
+    assert empty_review.messages == [("her", "明天有空吗？")]
+    empty_review.close()
+    overlay.set_session_mode("ready", "测试会话", "微信")
+    source = [("me", "在吗"), ("her", "在")]
+    snapshot = {"rows": source, "revision": 1}
+    review = ReviewDialog("测试会话", source, overlay.win,
+                          history_of=lambda: snapshot["rows"],
+                          revision_of=lambda: snapshot["revision"])
+    assert review.editor.toPlainText().count("：") == 2
+    review.editor.setPlainText("我：在吗\n对方：在的")
+    snapshot.update(rows=source + [("her", "下午见")], revision=2)
+    review._accumulate()
+    assert review.reviewed_revision == 2
+    assert review.editor.toPlainText() == "我：在吗\n对方：在的\n对方：下午见"
+    review._confirm()
+    assert review.messages == [("me", "在吗"), ("her", "在的"), ("her", "下午见")]
+    # 改一下再填：改过的字必须原样出来，且「只复制」不能顺手碰聊天框
+    edit = ReplyEditDialog("周六见", overlay.win)
+    assert edit.text() == "周六见"
+    edit.editor.setPlainText("  周六下午两点见  ")
+    assert edit.text() == "周六下午两点见"
+    edit._accept_copy()
+    assert edit.copy_only is True and edit.result() == 1
+    edit2 = ReplyEditDialog("", overlay.win)
+    edit2._accept_fill()  # 空内容不该被接受成「填一句空白」
+    assert edit2.result() == 0
+    edit2.editor.setPlainText("在的")
+    edit2._accept_fill()
+    assert edit2.copy_only is False and edit2.text() == "在的"
+    edit.close()
+    edit2.close()
+    # 填入待确认：粘贴执行了但输入框没变化时，界面要说「先看一眼再按发送」，不能报成已填入
+    overlay.on_fill = lambda text: (_ for _ in ()).throw(verify.Unconfirmed("输入框没有变化"))
+    overlay._fill_text("周六见")
+    assert "先看一眼再按发送" in overlay.status.text(), overlay.status.text()
+    overlay.on_fill = lambda text: (_ for _ in ()).throw(RuntimeError("窗口没了"))
+    overlay._fill_text("周六见")
+    assert "没能填进聊天框" in overlay.status.text(), overlay.status.text()
+    # 翻着别的会话的记录分析出来的候选：不是失败，是「不属于当前会话」，要说是哪一条
+    overlay.on_fill = lambda text: (_ for _ in ()).throw(verify.NotLive("薄雾漫漫", "TT语音"))
+    overlay._fill_text("周六见")
+    assert "薄雾漫漫" in overlay.status.text() and "不是当前" in overlay.status.text(), overlay.status.text()
+    assert overlay.app.clipboard().text() == "周六见"
+    browsed = ReviewDialog("薄雾漫漫", [("her", "在吗")], overlay.win,
+                           history_of=lambda: [], revision_of=lambda: 0, browsing=True)
+    texts = [w.text() for w in browsed.findChildren(QLabel)]
+    assert any("不是当前正在采集的会话" in t for t in texts), texts
+    browsed.close()
+    review.close()
+    overlay.set_chat("测试会话")
+    overlay.feeds["测试会话"] = ["对方：旧记录"]
+    overlay.counts["测试会话"] = 1
+    overlay.clear_chat("测试会话")
+    assert "测试会话" not in overlay.feeds and "测试会话" not in overlay.counts
+    # 专注时段：按钮文案与托盘提示必须跟着状态走，不能停在「暂停 30 分钟」
+    overlay.set_pause(True, time.time() + 600)
+    assert overlay.pauseButton.text().startswith("恢复分析"), overlay.pauseButton.text()
+    assert "10 分钟" in overlay.pauseButton.text(), overlay.pauseButton.text()
+    overlay.set_pause(True, None)
+    assert overlay.pauseButton.text() == "恢复分析"
+    overlay.set_pause(False, None)
+    assert overlay.pauseButton.text() == "暂停 30 分钟"
+    # 托盘提醒：窗口不在眼前时记「未读」，回到眼前就清掉
+    overlay.notify_ready(3)
+    assert overlay._unread == 3, overlay._unread
+    overlay.reveal()
+    assert overlay._unread == 0
+    overlay.win.close()
+    print("windows ui ok")
+
+
+if __name__ == "__main__":
+    main()

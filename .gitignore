@@ -1,0 +1,21 @@
+.DS_Store
+.idea/
+.vscode/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.env.*
+
+# Local runtime state: user settings, the memory database, logs and build output.
+integrations/jev_windows/config.json
+integrations/jev_windows/data/
+integrations/jev_windows/build/
+integrations/jev_windows/dist/
+integrations/jev_windows/*.spec.bak
+dist/
+build/
+
+# The raw research workspace is intentionally not part of the distributable skill.
+/恋爱知识库/

@@ -1,0 +1,61 @@
+{
+  "expected_error": "CONFIDENCE_WITHOUT_EVIDENCE",
+  "kind": "analysis_result",
+  "payload": {
+    "boundary": "",
+    "candidates": [
+      {
+        "reason": "同频，不给压力",
+        "text": "我也刚忙完 还没吃呢",
+        "tradeoff": "信息量少，话题要靠她接",
+        "weight": 46.0
+      },
+      {
+        "reason": "关心具体，容易接",
+        "text": "那你先吃点东西 别饿着",
+        "tradeoff": "略像照顾，关系没到可能显得越界",
+        "weight": 34.0
+      },
+      {
+        "reason": "自然带到周末",
+        "text": "忙归忙 周末总得歇一天",
+        "tradeoff": "推进快半步，她可能还没想周末",
+        "weight": 20.0
+      }
+    ],
+    "facts": [],
+    "hypotheses": [
+      "想找人接话",
+      "想确认你也忙不忙"
+    ],
+    "intent": "可能想接着聊，也可能只是顺口问一句",
+    "intent_confidence": 0.62,
+    "next_step": "等她回一句，再看要不要提周末",
+    "question": "",
+    "ranking_status": "ranked",
+    "recommendation": "先接住她的累，再轻轻推一句自己的状态",
+    "session_revision": 3,
+    "stop_condition": "她只回单字或隔很久才回时收线",
+    "strategy": "轻推",
+    "strategy_decision": {
+      "confidence": 0.62,
+      "engine": "none",
+      "facts": [
+        "对方连续两条都在说自己的状态",
+        "最后一条是开放式提问"
+      ],
+      "method": "model_self_report",
+      "model": "deepseek-flash",
+      "probabilities": {
+        "承接": 0.31,
+        "澄清": 0.07,
+        "轻推": 0.62
+      },
+      "strategy": "轻推"
+    },
+    "support": "她不是不想聊，是刚到家还没缓过来。",
+    "unknowns": [
+      "她今晚是否还有精力聊天"
+    ]
+  }
+}

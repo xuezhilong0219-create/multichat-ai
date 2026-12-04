@@ -1,0 +1,15 @@
+{
+  "expected_error": "UNVERIFIED_CLAIM",
+  "kind": "capability_set",
+  "payload": {
+    "features": {
+      "draft_fill": {
+        "notes": "",
+        "status": "verified",
+        "verified_on": ""
+      }
+    },
+    "level": "adapter",
+    "platform_id": "wechat"
+  }
+}
