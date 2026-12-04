@@ -79,11 +79,11 @@ app/verify.py（粘贴前后比对输入框像素：filled / unchanged / unknown
 
 | 出口 | 例子 | 界面给什么 |
 | --- | --- | --- |
-| 去设置改 | `CONSENT_REQUIRED`、`KEY_REQUIRED`、`MODEL_REQUIRED`、`MEMORY_DISABLED`、`INVALID_OPTIONS` | 说明缺什么 + 空态卡上的按钮直接跳到对应设置栏，**不给重试** |
-| 等一等再试 | `NETWORK`、`TIMEOUT`、`HTTP_5xx`、`EMPTY_OUTPUT`、`NO_SAFE_CANDIDATE` | 保留「重试」按钮，另有快速失败自动重试一次 |
+| 去设置改 | `CONSENT_REQUIRED`、`KEY_REQUIRED`、`MODEL_REQUIRED`、`MEMORY_DISABLED`、`INVALID_OPTIONS`、`HTTP_401/402/403/404` | 说明缺什么 + 空态卡上的按钮直接跳到对应设置栏，**不给重试** |
+| 等一等再试 | `NETWORK`、`TIMEOUT`、`HTTP_429/5xx`、`EMPTY_OUTPUT`、`NO_SAFE_CANDIDATE` | 保留「重试」按钮，另有快速失败自动重试一次 |
 | 这批记录不行 | `NEEDS_OCR`、`TOO_MANY_MESSAGES`、`UNCERTAIN_SPEAKERS`、`CONTACT_MISMATCH` | 说明为什么分析不了，提示换一段记录或等下一句，**不给重试** |
 
-表外的码（意料之外的异常）按「等一等再试」处理：那时我们确实不知道重试有没有用，留个按钮比断言「重试没用」更诚实。
+表外的码（意料之外的异常）按「等一等再试」处理：那时我们确实不知道重试有没有用，留个按钮比断言「重试没用」更诚实。HTTP 码按状态分：401/402/403/404 是密钥、余额、权限、地址或模型名的问题（`_HTTP_SETUP`），429 与 5xx 是对方忙。
 
 ## 契约文件在哪
 

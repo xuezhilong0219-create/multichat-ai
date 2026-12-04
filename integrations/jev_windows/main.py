@@ -63,6 +63,12 @@ _DATA_CODES = {
 }
 
 
+# 这几个 HTTP 状态码说明「请求本身没问题，是密钥/地址/模型名不对」：改设置才能好。
+# 429 和 5xx 不在此列——那是对方忙，等一等真的有用。
+_HTTP_SETUP = {"401": "请检查密钥", "402": "请检查余额", "403": "请检查账号访问权限",
+               "404": "接口地址或模型名不存在"}
+
+
 def failure_kind(code):
     """错误码 → ("setup", 栏位) / ("data", None) / ("retry", None)。
 
@@ -71,6 +77,9 @@ def failure_kind(code):
     code = code or ""
     if code in _SETUP_SECTIONS:
         return "setup", _SETUP_SECTIONS[code]
+    if code.startswith("HTTP_") and code[5:] in _HTTP_SETUP:
+        # 401/403 是密钥不对，402 是余额，404 是地址或模型名写错——都在「模型」栏改
+        return "setup", 2
     if code in _DATA_CODES:
         return "data", None
     return "retry", None

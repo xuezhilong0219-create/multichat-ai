@@ -821,6 +821,26 @@ class NotifyAndDrainTests(unittest.TestCase):
         self.assertFalse(main.ov.set_status.call_args.kwargs.get("retryable", False))
         main.ov.show_setup_needed.assert_not_called()
 
+    def test_a_rejected_key_sends_you_to_the_model_tab_not_a_retry_button(self):
+        # 401/403/404 是密钥、权限、地址或模型名不对：重试一百次还是 401
+        for code in ("HTTP_401", "HTTP_403", "HTTP_404", "HTTP_402"):
+            main = load_main()
+            main.results.put(("err", f"分析失败: 接口 {code}：请检查密钥", "我是好人", 0, 0, None, code))
+            main.tick()
+            text, kind = main.ov.set_status.call_args[0]
+            self.assertNotIn("重试", text, code)
+            self.assertEqual(kind, "warning", code)
+            main.ov.show_setup_needed.assert_called_once_with(2)
+
+    def test_a_busy_gateway_still_offers_the_retry_button(self):
+        # 429 和 5xx 是对方忙，等一会儿真的会好：这条必须留着重试
+        for code in ("HTTP_429", "HTTP_500", "HTTP_502", "HTTP_503", "HTTP_504"):
+            main = load_main()
+            main.results.put(("err", f"分析失败: 接口 {code}：请求过多", "我是好人", 0, 0, None, code))
+            main.tick()
+            self.assertTrue(main.ov.set_status.call_args.kwargs.get("retryable"), code)
+            main.ov.show_setup_needed.assert_not_called()
+
     def test_a_network_failure_still_offers_the_retry_button(self):
         main = load_main()
         main.results.put(("err", "分析失败: 连不上模型服务，请检查网络与接口地址",
