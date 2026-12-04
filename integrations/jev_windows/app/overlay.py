@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QDialog, QFileDialog, QFrame, QHBoxLayout, QMenu, QMessageBox, QPlainTextEdit,
+    QApplication, QBoxLayout, QButtonGroup, QDialog, QFileDialog, QFrame, QHBoxLayout, QMenu, QMessageBox, QPlainTextEdit,
     QSizeGrip, QSizePolicy, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 from app.ui import (
@@ -265,6 +265,9 @@ class Overlay:
         self._compact = None  # 断点模式：None 保证 _relayout 第一次调用必定生效
         self._pageLayouts = []
         self._hintLabels = []
+        self._buttonRows = []  # [(QBoxLayout, 按钮们)]：窄宽度下要改横排/竖排
+        self._switchRows = []  # [(QBoxLayout, 说明标签, 开关)]：窄宽度下改成上下两行
+        self._fieldRows = []  # [(QBoxLayout, 输入框, 按钮)]：窄宽度下按钮换到下一行
         self.feeds = {}  # {会话名: [排好版的记录]}
         self.counts = {}  # {会话名: 消息条数}
         self.hers = {}  # {会话名: 对方最近一句}
@@ -802,6 +805,7 @@ class Overlay:
     def _relayout(self, w, h):
         """宽度跨过断点才重新摆布局（省事）；高度每次都重算，反正只是设个定高。"""
         self._fit_header(w)
+        self._flow_rows(w)
         compact = w < 400
         if compact != self._compact:
             self._compact = compact
@@ -1136,26 +1140,62 @@ class Overlay:
         return box
 
     def _switch_row(self, box, text, accessible=None, on="开", off="关"):
-        """「左边一句说明 + 右边一个开关」这一整行；重复了十几次，收成一个函数。"""
-        row = QHBoxLayout()
-        row.addWidget(_label(text, 13), 1)
+        """「左边一句说明 + 右边一个开关」这一整行；重复了十几次，收成一个函数。
+
+        窄窗口下说明文字会被开关挤到换行（320px 的「同意把对话发给我配置的模型」要 169px，
+        只分到 156px，最后一个「型」字掉到第二行）。所以整行也记下来，交给 _flow_rows
+        在放不下时改成上下两行——开关在下面靠右，说明还是完整一句。
+        """
+        row = QBoxLayout(QBoxLayout.LeftToRight)
+        label = _label(text, 13)
+        row.addWidget(label, 1)
         switch = SwitchButton()
         switch.setOnText(on)
         switch.setOffText(off)
         switch.setAccessibleName(accessible or text)
-        row.addWidget(switch)
+        row.addWidget(switch, 0, Qt.AlignRight)
         box.addLayout(row)
+        self._switchRows.append((row, label, switch))
         return switch
 
     def _button_row(self, box, *buttons):
-        """按钮自己占一行：320px 宽时跟标签挤同一行会把标签压成两行。"""
-        row = QHBoxLayout()
+        """按钮自己占一行：320px 宽时跟标签挤同一行会把标签压成两行。
+
+        一行放不下就竖着排——QPushButton 的最小宽度由文字撑开，挤不动也缩不了，
+        硬排会把整张卡片顶宽、让设置页长出横向滚动条（320px 实测溢出 36px）。
+        能不能排下要等窗口宽度出来才知道，所以记下来，交给 _relayout 判。
+        """
+        row = QBoxLayout(QBoxLayout.LeftToRight)
         row.setSpacing(8)
         for button in buttons:
             row.addWidget(button)
         row.addStretch(1)
         box.addLayout(row)
+        self._buttonRows.append((row, buttons))
         return row
+
+    def _flow_rows(self, w):
+        """按当前宽度决定每排控件是横着还是竖着。
+
+        卡片左右内边距 16+16、页面 12+12，合计 56px 是量出来的内容宽。
+        QPushButton 和 QLabel 的最小宽度都由文字撑开，挤不动也缩不了：
+        硬排会让卡片比视口还宽，长出横向滚动条（320px 的记忆页实测溢出 36px）。
+        """
+        inner = max(0, w - 56)
+        for row, buttons in self._buttonRows:
+            need = sum(b.minimumSizeHint().width() for b in buttons) + row.spacing() * (len(buttons) - 1)
+            row.setDirection(QBoxLayout.TopToBottom if need > inner else QBoxLayout.LeftToRight)
+        for row, label, switch in self._switchRows:
+            need = label.fontMetrics().horizontalAdvance(label.text()) + switch.sizeHint().width() + 12
+            vertical = need > inner
+            row.setDirection(QBoxLayout.TopToBottom if vertical else QBoxLayout.LeftToRight)
+            # 竖排时别让说明文字把多出来的高度全吃掉，否则开关被顶到卡片外面。
+            row.setStretch(0, 0 if vertical else 1)
+        for row, field, button in self._fieldRows:
+            # 一个常见模型 id（deepseek-v4.1-flash-1017）连下拉箭头要 190px 才不被切，
+            # 再窄就宁可让按钮换行，也不要显示成 "eepseek-…"。
+            need = 190 + button.minimumSizeHint().width() + row.spacing()
+            row.setDirection(QBoxLayout.TopToBottom if need > inner else QBoxLayout.LeftToRight)
 
     def _build_settings_reply(self):
         _, body = self._scroll_page(host=self.settingsSections)
@@ -1545,7 +1585,7 @@ class Overlay:
         inner.addWidget(self._hint("上面选哪家就填哪家的 key；换来源重填一次，只存这一把。"))
         model_label = _label("模型", 13)
         inner.addWidget(model_label)
-        row = QHBoxLayout()
+        row = QBoxLayout(QBoxLayout.LeftToRight)
         row.setSpacing(8)
         group.modelBox = EditableComboBox()  # 能选也能手打，接口新出的模型不用等我改代码
         group.modelBox.setMinimumWidth(0)
@@ -1557,6 +1597,9 @@ class Overlay:
         group.fetchButton.clicked.connect(lambda: self._fetch_models(group))
         row.addWidget(group.fetchButton)
         inner.addLayout(row)
+        # 窄窗口下模型名会被挤掉开头几个字（320px 实测 "deepseek-…" 显示成 "eepseek-…"），
+        # 放不下就让按钮换到下一行，输入框占满整行。
+        self._fieldRows.append((row, group.modelBox, group.fetchButton))
         group.status = _label("", 12, _MUTED)
         inner.addWidget(group.status)
         group.providerBox.currentIndexChanged.connect(lambda _: self._provider_changed(group))
