@@ -9,20 +9,18 @@
 2. 仓库里那些 "BodyLabel { ... }" / "PlainTextEdit { ... }" 的 QSS 选择器是按类名匹配的，
    一改名就静默失效。
 """
-from PySide6.QtCore import QByteArray, QEvent, QRectF, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import (QColor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath,
-                           QPen, QPixmap)
+from PySide6.QtCore import QByteArray, QEvent, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap)
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QLabel, QLineEdit, QPlainTextEdit,
                                QPushButton, QScrollArea, QSizePolicy, QSpinBox, QToolButton,
                                QWidget)
 
 __all__ = [
-    "BodyLabel", "CardWidget", "CheckBox", "ComboBox", "EditableComboBox", "LineEdit",
+    "BodyLabel", "CardWidget", "ComboBox", "EditableComboBox", "LineEdit",
     "PasswordLineEdit", "PlainTextEdit", "PrimaryPushButton", "PushButton", "ScrollArea",
     "SpinBox", "SwitchButton", "TransparentToolButton", "IndeterminateProgressBar",
-    "HyperlinkButton", "Theme", "Icons", "apply_theme", "setCustomStyleSheet", "setFont",
-    "setTheme", "setThemeColor",
+    "Icons", "apply_theme", "setCustomStyleSheet", "setFont",
 ]
 
 # 全仓共用的几个色，改一处就够
@@ -30,13 +28,6 @@ INK = "#24382d"
 MUTED = "#68776f"
 GREEN = "#18794e"
 BORDER = "#e3e9e5"
-
-
-class Theme:
-    """占位：老代码里有 setTheme(Theme.LIGHT)，这里只保留名字。"""
-    LIGHT = "light"
-    DARK = "dark"
-    AUTO = "auto"
 
 
 # —— 字体 ——
@@ -53,14 +44,6 @@ def setCustomStyleSheet(widget, qss, qss_dark=None):
     """原来是「浅色一套、深色一套」分别登记，这里只有浅色，深色那份直接丢掉。"""
     if qss:
         widget.setStyleSheet(qss)
-
-
-def setTheme(theme=None):
-    """没有主题切换了，留个空壳让调用点不用改。"""
-
-
-def setThemeColor(color=None, save=False):
-    """主色固定在 QSS 里（#18794e），这里不再真的改主题。"""
 
 
 # —— 控件 ——
@@ -105,50 +88,6 @@ class CardWidget(QFrame):
         painter.setBrush(self._normalBackgroundColor())
         painter.drawRoundedRect(rect, radius, radius)
         super().paintEvent(event)
-
-
-class CheckBox(QCheckBox):
-    """原生 QCheckBox 的勾选逻辑，但方框自己画：QSS 里没法内联勾号图片。"""
-
-    def __init__(self, text="", parent=None):
-        super().__init__(parent)
-        self.setText(str(text or ""))
-        self.setCursor(Qt.PointingHandCursor)
-        self.setMinimumHeight(22)
-
-    def sizeHint(self):
-        metrics = self.fontMetrics()
-        return QSize(18 + 9 + metrics.horizontalAdvance(self.text()) + 6,
-                     max(22, metrics.height() + 6))
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        box = QRectF(1.0, (self.height() - 18) / 2.0, 18.0, 18.0)
-        enabled = self.isEnabled()
-        if self.isChecked():
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(GREEN if enabled else "#9dc4b0"))
-            painter.drawRoundedRect(box, 5, 5)
-            pen = QPen(QColor("#ffffff"), 2.0)
-            pen.setCapStyle(Qt.RoundCap)
-            pen.setJoinStyle(Qt.RoundJoin)
-            painter.setPen(pen)
-            path = QPainterPath()
-            path.moveTo(box.left() + 4.6, box.center().y() + 0.2)
-            path.lineTo(box.left() + 7.6, box.center().y() + 3.2)
-            path.lineTo(box.left() + 13.0, box.center().y() - 3.4)
-            painter.drawPath(path)
-        else:
-            painter.setPen(QPen(QColor("#c6d0ca" if enabled else "#e0e6e2"), 1))
-            painter.setBrush(QColor("#ffffff"))
-            painter.drawRoundedRect(box, 5, 5)
-        text = self.text()
-        if text:
-            painter.setPen(QColor(INK if enabled else "#a9b4ae"))
-            painter.drawText(QRectF(28.0, 0.0, self.width() - 28.0, float(self.height())),
-                             Qt.AlignLeft | Qt.AlignVCenter, text)
-
 
 
 class ComboBox(QComboBox):
@@ -662,33 +601,6 @@ class IndeterminateProgressBar(QWidget):
         painter.drawRoundedRect(QRectF(x, 0.0, chunk, float(self.height())), radius, radius)
 
 
-class HyperlinkButton(QPushButton):
-    """扁平的链接按钮：文字 + 可选图标，点了用系统浏览器打开 setUrl() 记下的地址。"""
-
-    def __init__(self, icon=None, text="", parent=None):
-        if isinstance(icon, QWidget) and parent is None:
-            parent, icon = icon, None
-        super().__init__(str(text or ""), parent)
-        self._url = ""
-        if isinstance(icon, QIcon) and not icon.isNull():
-            self.setIcon(icon)
-            self.setIconSize(QSize(14, 14))
-        self.setCursor(Qt.PointingHandCursor)
-        self.setFlat(True)
-        self.setProperty("variant", "link")
-        self.clicked.connect(self._open)
-
-    def setUrl(self, url):
-        self._url = str(url or "")
-
-    def url(self):
-        return self._url
-
-    def _open(self):
-        if self._url:
-            QDesktopServices.openUrl(QUrl(self._url))
-
-
 # —— 图标：内联 SVG 现画，不依赖任何图标字体或资源包 ——
 
 _SVG = {
@@ -854,15 +766,6 @@ QPushButton[variant="seg"]:checked {
 }
 QPushButton[variant="seg"]:checked:hover {
     background: #ffffff;
-}
-QPushButton[variant="link"] {
-    background: transparent;
-    border: none;
-    color: #18794e;
-    padding: 2px 4px;
-}
-QPushButton[variant="link"]:hover {
-    color: #1a8757;
 }
 QToolButton {
     background: transparent;

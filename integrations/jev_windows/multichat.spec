@@ -34,7 +34,8 @@ hiddenimports = [
     "core.windows_runtime", "core.multichat_bridge",
 ]
 hiddenimports += collect_submodules("multichat_core")
-# assets/ 里是 exe 和托盘共用的图标；不随包发出去，打包版的任务栏就没有图标
+# assets/ 里是 exe 和窗口共用的图标；不随包发出去，打包版的任务栏就没有图标
+# （托盘那个图标是 app/overlay.py 的 _tray_icon() 现画的，不读文件）
 datas, binaries = [("LICENSE", "."), ("NOTICE", "."), ("assets", "assets"),
                    (str(_REPO / "SKILL.md"), "."),
                    (str(_REPO / "references"), "references")], []

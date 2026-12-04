@@ -15,10 +15,9 @@ from PySide6.QtWidgets import (
     QSizeGrip, QSizePolicy, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 from app.ui import (
-    BodyLabel, CardWidget, CheckBox, ComboBox, EditableComboBox, HyperlinkButton,
-    IndeterminateProgressBar, LineEdit, PasswordLineEdit, PrimaryPushButton, PushButton,
-    ScrollArea, SpinBox, SwitchButton, TransparentToolButton, apply_theme, setCustomStyleSheet,
-    setFont,
+    BodyLabel, CardWidget, ComboBox, EditableComboBox, IndeterminateProgressBar, LineEdit,
+    PasswordLineEdit, PrimaryPushButton, PushButton, ScrollArea, SpinBox, SwitchButton,
+    TransparentToolButton, apply_theme, setCustomStyleSheet, setFont,
 )
 from app.ui import Icons as FIF
 from app.ui import PlainTextEdit as RichTextEdit
