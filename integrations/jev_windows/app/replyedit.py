@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QVBoxLayout
 from app.ui import Icons as FIF
 from app.ui import PlainTextEdit, PrimaryPushButton, PushButton, setCustomStyleSheet
 
-from app.overlay import _MUTED, _Surface, _TitleBar, _label, _tool
+from app.overlay import _MUTED, _Surface, _TitleBar, _fit_wrapped, _label, _tool
 
 MAX_CHARS = 800  # 聊天框里一屏能看住的长度；超过通常是误粘了整段记录
 
@@ -27,8 +27,8 @@ class ReplyEditDialog(QDialog):
         self.setStyleSheet(
             "QDialog { background: #f5f7f6; border: 1px solid #dce3de; border-radius: 14px; }"
         )
-        width = parent.width() if parent is not None else 440
-        self.resize(max(340, width), 420)
+        width = max(300, parent.width() if parent is not None else 440)
+        self.resize(width, 420)
         if parent is not None:
             geo = parent.geometry()
             self.move(geo.x() + max(0, (geo.width() - self.width()) // 2), geo.y() + 64)
@@ -88,6 +88,14 @@ class ReplyEditDialog(QDialog):
         # Ctrl+Enter 直接填入：改完顺手回车，比挪去点按钮快一步
         QShortcut(QKeySequence("Ctrl+Return"), self, self._accept_fill)
         QShortcut(QKeySequence("Ctrl+Enter"), self, self._accept_fill)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        _fit_wrapped(self)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        _fit_wrapped(self)
 
     def _update_count(self):
         """实时报字数：太短太长的句子自己就能看出来，不用等填进去才发现。"""

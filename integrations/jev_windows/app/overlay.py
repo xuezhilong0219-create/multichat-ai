@@ -36,6 +36,21 @@ _RELATIONSHIPS = [
 ]
 
 
+def _fit_wrapped(widget):
+    """按当前宽度把自动换行的标签撑到它真正需要的高度。
+
+    Qt 的布局对 heightForWidth 只按 sizeHint 宽度算一次；窗口变窄后换行变多，
+    布局不会回头补高度，最后一行就被切掉（320px 的核对页实测少 10px）。
+    对话框没有 ScrollArea 兜底，得在 resize 时自己量一遍。
+    """
+    for label in widget.findChildren(BodyLabel):
+        if not label.wordWrap() or not label.isVisibleTo(widget):
+            continue
+        need = label.heightForWidth(label.width())
+        if need > 0 and label.minimumHeight() != need:
+            label.setMinimumHeight(need)
+
+
 def _label(text="", size=14, color=None, bold=False, parent=None):
     label = BodyLabel(text, parent)
     label.setTextFormat(Qt.PlainText)

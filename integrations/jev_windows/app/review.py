@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QHBoxLayout, QVBoxLayout
 from app.ui import Icons as FIF
 from app.ui import PlainTextEdit, PrimaryPushButton, PushButton, setCustomStyleSheet
 
-from app.overlay import _MUTED, _Surface, _TitleBar, _label, _tool
+from app.overlay import _MUTED, _Surface, _TitleBar, _fit_wrapped, _label, _tool
 from core.transcript import (as_peer_message, format_review_rows,
                              merge_reviewed_transcript, merge_transcript,
                              normalize_pasted_rows, parse_review_rows)
@@ -27,7 +27,8 @@ class ReviewDialog(QDialog):
             "QDialog { background: #f5f7f6; border: 1px solid #dce3de; border-radius: 14px; }"
         )
         width = parent.width() if parent is not None else 440  # 宽度跟主页面一致
-        self.resize(max(360, width), 600)
+        width = max(300, width)
+        self.resize(width, 600)
         if parent is not None:
             geo = parent.geometry()
             self.move(geo.x() + max(0, (geo.width() - self.width()) // 2), geo.y() + 40)
@@ -61,20 +62,22 @@ class ReviewDialog(QDialog):
                 "这不是窗口没打开。把手机里的聊天记录复制到下面即可继续；只分析，不会发送。\n"
                 "每行一句，建议用「我：」「对方：」开头；只复制到对方一句话时，直接粘贴后点「作为对方一句」。", 12, _MUTED))
 
-        tools = QHBoxLayout()
+        # 三个工具按钮够宽排一行；主窗口窄到 320 时竖排。
+        # 横排时布局最小宽度是 96+82+110+间距 = 346，320 的窗口里会把对话框顶出屏幕。
+        tools = QHBoxLayout() if width >= 380 else QVBoxLayout()
         tools.setSpacing(8)
         self.clipboardButton = PushButton("粘贴剪贴板")
         self.clipboardButton.setToolTip("把你刚刚复制到系统剪贴板的聊天内容追加到下面；只在点击时读取")
         self.clipboardButton.clicked.connect(self._paste_clipboard)
-        tools.addWidget(self.clipboardButton)
         self.normalizeButton = PushButton("整理格式")
         self.normalizeButton.setToolTip("去掉时间前缀，把「我:」「对方:」统一成全角格式；没有说话人的行会原样保留")
         self.normalizeButton.clicked.connect(self._normalize)
-        tools.addWidget(self.normalizeButton)
         self.singleButton = PushButton("作为对方一句")
         self.singleButton.setToolTip("把当前文本当成对方刚说的一句话；适合只复制到一条消息时")
         self.singleButton.clicked.connect(self._as_single_peer)
-        tools.addWidget(self.singleButton)
+        for button in (self.clipboardButton, self.normalizeButton, self.singleButton):
+            button.setMinimumWidth(0)
+            tools.addWidget(button)
         body.addLayout(tools)
         self.countLabel = _label("", 11, _MUTED)
         self.countLabel.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
@@ -120,6 +123,15 @@ class ReviewDialog(QDialog):
         outer.addLayout(body, 1)
 
         self.messages = []
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # 窗口窄下来以后换行变多，标签要按新宽度重新量一遍高度，否则最后一行被切掉。
+        _fit_wrapped(self)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        _fit_wrapped(self)
 
     def _feedback(self, text, error=False):
         color = "#b44832" if error else "#18794e"
