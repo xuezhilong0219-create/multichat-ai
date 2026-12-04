@@ -12,18 +12,14 @@ import secrets
 import sys
 from pathlib import Path
 
-_FROZEN = bool(getattr(sys, "frozen", False))
-_REPO = Path(getattr(sys, "_MEIPASS", "")) if _FROZEN else Path(__file__).resolve().parents[3]
-if str(_REPO) not in sys.path:
-    sys.path.insert(0, str(_REPO))
+from app import settings
+from core import REPO_ROOT
+from core.multichat_bridge import BridgeOptions, analyze as bridge_analyze
+from multichat_core.errors import CoreError, PipelineError
+from multichat_core.identity import contact_id as _contact_id
+from multichat_core.memory import MemoryStore
 
-from app import settings  # noqa: E402  （需要先补好 sys.path）
-from core.multichat_bridge import BridgeOptions, analyze as bridge_analyze  # noqa: E402
-from multichat_core.errors import CoreError, PipelineError  # noqa: E402
-from multichat_core.identity import contact_id as _contact_id  # noqa: E402
-from multichat_core.memory import MemoryStore  # noqa: E402
-
-DATA_DIR = (Path(sys.executable).parent if _FROZEN else Path(__file__).resolve().parents[1]) / "data"
+DATA_DIR = (Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]) / "data"
 MEMORY_DB = DATA_DIR / "memory.db"
 
 
@@ -158,7 +154,7 @@ def build_options(title: str = "") -> BridgeOptions:
             reply_count=settings.reply_count(),
             reply_chars=settings.reply_chars(),
             memory_store=store,
-            knowledge_root=_REPO,
+            knowledge_root=REPO_ROOT,
         )
     except Exception:
         if store is not None:
