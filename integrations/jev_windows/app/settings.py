@@ -21,8 +21,11 @@ _CONFIG = os.path.join(_ROOT, "config.json")
 _DEFAULT_RELATIONSHIP = "romantic partners"
 _DEFAULT_CONTEXT = 10
 _DEFAULT_DRAFT = "deepseek"
+# 已经删掉的功能留下的配置键：启动时清掉，免得用户在 config.json 里看到
+# 一堆程序根本不读的字段，还以为能调。
 _LEGACY_CONFIG_KEYS = ("jev_provider", "jev_model", "jev_enabled", "strategy_provider",
-                      "multichat_core", "reply_target")
+                      "multichat_core", "reply_target",
+                      "ocr_provider", "ocr_model", "check_update")
 _LEGACY_ENV = "GOUTOU_JEV_API_KEY"
 STAGES = ("未填写", "初识", "了解中", "暧昧", "约会中", "伴侣", "关系结束")
 GOALS = ("自然接话", "主动邀约", "澄清关系", "修复冲突", "减少投入", "结束联系")

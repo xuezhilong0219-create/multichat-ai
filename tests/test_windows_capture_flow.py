@@ -626,6 +626,40 @@ class MissingConfigTests(unittest.TestCase):
         main.ov.set_busy.assert_called_once_with(False)
 
 
+class LegacyConfigPurgeTests(unittest.TestCase):
+    """删掉的功能留下的配置键要在启动时清掉：留在 config.json 里，用户会以为还能调。"""
+
+    def _purge(self, data):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            with patch.object(settings, "_CONFIG", str(path)):
+                settings.purge_legacy()
+            return json.loads(path.read_text(encoding="utf-8"))
+
+    def test_keys_from_deleted_features_are_removed(self):
+        # ocr_provider/ocr_model 属于已删的云端识图，check_update 属于已删的检查更新
+        left = self._purge({"relationship": "friends", "context": 10,
+                            "ocr_provider": "local", "ocr_model": "openrouter/free",
+                            "check_update": True})
+        self.assertEqual(left, {"relationship": "friends", "context": 10})
+
+    def test_every_legacy_key_is_actually_listed(self):
+        # 加一个旧键忘了写进 _LEGACY_CONFIG_KEYS，上面那条测试也照样过——这里正面钉住清单
+        left = self._purge({key: "x" for key in settings._LEGACY_CONFIG_KEYS})
+        self.assertEqual(left, {})
+
+    def test_a_clean_config_is_not_rewritten(self):
+        # 没有旧键就别碰文件：每次启动都重写一遍，mtime 变了，用户会以为程序在偷改配置
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.json"
+            path.write_text(json.dumps({"relationship": "friends"}), encoding="utf-8")
+            before = path.stat().st_mtime_ns
+            with patch.object(settings, "_CONFIG", str(path)):
+                settings.purge_legacy()
+            self.assertEqual(path.stat().st_mtime_ns, before)
+
+
 class CaptureReviveWiringTests(unittest.TestCase):
     """采集断了之后的自愈接线：只在用户本来就在采集的时候才自己接回来。"""
 
