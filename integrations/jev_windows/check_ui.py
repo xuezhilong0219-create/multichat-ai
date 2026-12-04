@@ -8,10 +8,15 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QLabel
 
 import main as windows_main  # smoke-import the actual Windows capture/fill orchestration
-from app import diagnostics, verify
+from app import diagnostics, settings, verify
 from app.overlay import Overlay
 from app.review import ReviewDialog
 from app.replyedit import ReplyEditDialog
+
+# 冒烟测试不能取决于「本机有没有配好密钥」：CI 上是干净环境，开发机上往往
+# 已经填过 key，空态文案会分成两套（「先设置，再开始」/ 会话状态文案）。
+# 这里固定成已配置，让断言在任何机器上走同一条路径。
+settings.has_key = lambda: True
 
 
 def main():
@@ -44,9 +49,8 @@ def main():
                              "facts": ["对方说别再联系我了"]}})
     assert overlay._boundary == "explicit_refusal"
     assert "没有调用模型" in overlay.strategyInfo.text()
-    if windows_main.settings.has_key():
-        assert "说到这儿" in overlay.emptyTitle.text(), overlay.emptyTitle.text()
-        assert "刻意不生成回复" in overlay.status.text()
+    assert "说到这儿" in overlay.emptyTitle.text(), overlay.emptyTitle.text()
+    assert "刻意不生成回复" in overlay.status.text()
     overlay.set_chat("测试会话")
     overlay.log_message("her", "仅属于上一应用", chat="测试会话")
     overlay.reset_chat_state()

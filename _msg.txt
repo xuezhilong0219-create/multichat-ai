@@ -1,0 +1,13 @@
+fix(check_ui): 冒烟测试不再取决于本机有没有配好密钥
+
+CI 的 Offscreen UI smoke test 在干净环境上失败：
+
+    assert "电脑端没有正文" in overlay.emptyTitle.text()
+    AssertionError
+
+因为空态文案分两套——没配密钥时统一显示「先设置，再开始」，配好了才按
+会话状态（TT 只有手机端 / 空会话 / 只有图片）说话。开发机早填过 key，所以
+本地一直走第二条路径，CI 走第一条，断言就挂了。
+
+改成在测试开头把 settings.has_key 固定为 True，两条断言不再包在
+`if settings.has_key()` 里：任何机器上都测同一条路径，且测的是有信息量的那条。
