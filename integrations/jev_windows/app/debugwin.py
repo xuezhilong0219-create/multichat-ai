@@ -8,12 +8,18 @@ from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from app.ui import PlainTextEdit
 
-# (kind, 画框的色, 色的中文, 这类是什么)：跟设置页那条提示一个口径
-_KINDS = (("me", "#18794e", "绿", "我"), ("her", "#1f6fd0", "蓝", "对方"),
-          ("gray", "#8a8a8a", "灰", "过滤掉的灰字"), ("name", "#e08b18", "橙", "当成发言人名"),
-          ("image", "#d0342c", "红", "当成图片丢掉"), ("tiny", "#d4b106", "黄", "小字丢掉"))
+# (kind, 画框的色, 短名, 说明)：跟 app/ocr.py 里 last_boxes 的分类一一对应。
+# 短名用于「框：我 1、灰字 2」这种计数行，说明只出现在图例里，别把计数行撑成一整段。
+_KINDS = (("me", "#18794e", "我", "自己发出去的气泡"),
+          ("her", "#1f6fd0", "对方", "对方的气泡"),
+          ("gray", "#8a8a8a", "灰字", "时间戳、引用块、链接卡片说明，不进对话"),
+          ("notice", "#b45309", "平台提示", "TT 的手机端专属消息等，不是聊天内容"),
+          ("system", "#0e7490", "系统提示", "送达/已读/关注提示"),
+          ("image", "#d0342c", "图片字", "图片、表情包里的字，整条丢掉"),
+          ("tiny", "#d4b106", "小字", "比气泡正文小得多，当成图片里的字"))
+_WHO = {"me": "我", "her": "对方"}
 _COLOR = {k: c for k, c, _, _ in _KINDS}
-_NAME = {k: n for k, _, _, n in _KINDS}
+_NAME = {k: n for k, _, n, _ in _KINDS}
 _AREA = "#1f6fd0"  # 消息区
 _HEAD = "#8b5cf6"  # 头部（会话名那条）
 
@@ -63,10 +69,11 @@ class _Canvas(QWidget):
             left, top = f(x0 + bx0, y0 + by0)
             p.drawRect(QRectF(left, top, (bx1 - bx0) * s / k, (by1 - by0) * s / k))
             # 小标签贴在框左上角外侧；宽度按文字实际宽度来，别糊住旁边的框
-            label = QRectF(left, top - 12, fm.horizontalAdvance(kind) + 6, 12)
+            tag_text = _NAME.get(kind, kind)
+            label = QRectF(left, top - 12, fm.horizontalAdvance(tag_text) + 6, 12)
             p.fillRect(label, color)
             p.setPen(QColor("#ffffff"))
-            p.drawText(label, Qt.AlignCenter, kind)
+            p.drawText(label, Qt.AlignCenter, tag_text)
 
 
 class DebugWindow(QWidget):
@@ -115,8 +122,9 @@ class DebugWindow(QWidget):
             "",
             f"本帧 {len(pkt.get('lines', ()))} 行",
         ]
-        for who, name, line in pkt.get("lines", ()):
-            text.append(f"{who}({name})：{line}" if name else f"{who}：{line}")
+        # 单聊只有 me/her 两种说话人（发言人名那一维早就去掉了），这里别再按三元组解包
+        for who, line in pkt.get("lines", ()):
+            text.append(f"{_WHO.get(who, who)}：{line}")
         text += ["", _legend()]
         self.info.setPlainText("\n".join(text))
         stamp = datetime.fromtimestamp(pkt.get("ts") or 0).strftime("%H:%M:%S")
@@ -130,4 +138,4 @@ class DebugWindow(QWidget):
 
 def _legend():
     return ("图例（蓝粗框 = 消息区，紫细框 = 头部会话名）\n"
-            + "\n".join(f"  {word} = {what}（{k}）" for k, _, word, what in _KINDS))
+            + "\n".join(f"  {word} = {what}" for _, _, word, what in _KINDS))

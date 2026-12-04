@@ -197,6 +197,19 @@ def main():
     assert overlay._unread == 3, overlay._unread
     overlay.reveal()
     assert overlay._unread == 0
+    # 调试视图：worker 送的是 (who, text) 两元组，这里喂一帧真的过去解包。
+    # 以前写成三元组（who, name, text），一开调试视图、采集一出帧就 ValueError，
+    # Qt 槽里抛的异常被吞掉，界面从此不再更新——冒烟测试必须走一遍这条路径。
+    from app.debugwin import DebugWindow
+    debug = DebugWindow()
+    debug.show_packet({"w": 4, "h": 4, "rgb": bytes(4 * 4 * 3), "scale": 1,
+                       "area": (0, 0, 4, 4), "pane_top": 0, "title": "薄雾漫漫",
+                       "boxes": [(0, 0, 2, 2, "me", "在吗"), (2, 2, 4, 4, "notice", "手机端查看")],
+                       "lines": [("me", "在吗"), ("her", "刚到家")], "ocr_ms": 12, "ts": 0})
+    info = debug.info.toPlainText()
+    assert "我：在吗" in info and "对方：刚到家" in info, info
+    assert "平台提示 1" in info, info  # 未知分类不能只剩英文 kind
+    debug.close()
     overlay.win.close()
     print("windows ui ok")
 
