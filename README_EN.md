@@ -42,6 +42,10 @@ These features **do not exist and are not planned**:
 
 ## Quick start
 
+### Download (Windows)
+
+No Python install needed: grab `multichat-ai-windows-preview.zip` from [Releases](https://github.com/xuezhilong0219-create/multichat-ai/releases/latest), extract it, **keep the whole folder together**, and run `multichat-ai-windows.exe` from inside it. The archive ships `SHA256SUMS.txt` if you want to verify it first.
+
 ### Run from source (Windows)
 
 You need Windows 10 1903+ or Windows 11, and Python 3.11 or 3.12 (`rapidocr-onnxruntime` 1.4.x requires Python < 3.13).

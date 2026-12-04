@@ -30,6 +30,26 @@ from core import model_list, providers
 _LOG_LINES = 300
 _MUTED = "#68776f"
 _GREEN = "#18794e"
+_REPO_URL = "https://github.com/xuezhilong0219-create/multichat-ai"
+# 自检栏的「常见问题」：都是这一版真会遇到、且本地能自己解决的四种。
+# 不写「请联系客服」——没有客服，也没有服务端；能查的只有这台机器。
+_TROUBLES = (
+    ("它一直显示「还没找到微信窗口」",
+     "先确认聊天窗口没有最小化。微信要开着主窗口（QQ 是 QQNT 主面板内嵌的聊天，"
+     "TT语音要 PC 主窗口的右侧聊天面板）；独立弹出的聊天窗口暂不支持。"
+     "窗口开着还找不到，去「采集」栏把目标聊天应用选对，再点一次「检查一遍」。"),
+    ("有回复，但「填入草稿」点不动",
+     "填入需要目标应用当前正开着那个会话。你在助手顶部的会话下拉里翻了别的记录时，"
+     "按钮会变灰——这是防止把话填进另一个人的输入框。切回目标应用的那个会话就能填。"),
+    ("填进去了，但位置偏了",
+     "「采集」栏的「填入位置」按 100% 缩放标定。系统缩放改成 125% / 150%，"
+     "或者聊天软件自己调过界面大小，就要重新校准一次：点「用鼠标位置校准」，"
+     "3 秒内把鼠标移到输入框的文字区。"),
+    ("接口报 401 / 402 / 404",
+     "401 是密钥被拒（复制时多带了空格，或者这把 key 不属于这个来源）；"
+     "402 是余额；404 是接口地址或模型 id 写错。改完点「检查一遍」，"
+     "「接口连通」那行会真的去要一次模型名单。"),
+)
 _RELATIONSHIPS = [
     ("恋人", "romantic partners"), ("朋友", "friends"), ("同事", "colleagues"),
     ("家人", "family"), ("自定义", None),
@@ -505,6 +525,7 @@ class Overlay:
         hint.setEnabled(False)
         menu.addSeparator()
         menu.addAction("诊断信息…", self._show_diagnostics)
+        menu.addAction("关于 MultiChat AI…", self._show_about)
         menu.addSeparator()
         quit_action = menu.addAction("退出 MultiChat AI")
         quit_action.triggered.connect(self.quit_app)
@@ -632,6 +653,7 @@ class Overlay:
             pause.addAction("直到我手动恢复", lambda: self._pause_clicked(0))
         menu.addSeparator()
         menu.addAction("诊断信息…", self._show_diagnostics)
+        menu.addAction("关于 MultiChat AI…", self._show_about)
         menu.addSeparator()
         menu.addAction("退出 MultiChat AI", self.quit_app)
         menu.exec(self.moreButton.mapToGlobal(self.moreButton.rect().bottomLeft()))
@@ -874,12 +896,9 @@ class Overlay:
 
     def _build_home(self):
         self.home, body = self._scroll_page()
-        heading = QHBoxLayout()
-        heading.addWidget(_label("MultiChat AI", 23, "#24382d", True), 1)
-        self.updated = _label("", 11, _MUTED)
-        self.updated.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        heading.addWidget(self.updated)
-        body.addLayout(heading)
+        # 标题栏已经写着「MultiChat AI」，首页再来一行 23px 的大标题只是把首屏往下压。
+        # 首页第一眼要回答的是「我在跟谁聊、助手认没认对」，所以直接从会话行开始；
+        # 结果的生成时间挪到状态行右边，跟「建议已更新」那句话贴在一起。
         chat_row = QHBoxLayout()
         chat_row.setSpacing(8)
         prefix = _label("当前会话", 12, _MUTED)
@@ -913,6 +932,12 @@ class Overlay:
         status_row = QHBoxLayout()
         status_row.setSpacing(8)
         status_row.addWidget(self.status, 1)
+        # 这一屏建议是什么时候出来的：贴在状态行右边，比顶上一行大标题有用。
+        # 三种值——「05:23 更新」（新结果）、「上次建议」（结果还在但已经过期）、空（没有结果）。
+        self.updated = _label("", 11, _MUTED)
+        self.updated.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.updated.setToolTip("这一屏建议的生成时间")
+        status_row.addWidget(self.updated)
         self.retryButton = PushButton("重试")
         self.retryButton.setFixedWidth(62)
         self.retryButton.setToolTip("用当前聊天记录重跑一次；不用等对方再发消息")
@@ -1558,7 +1583,46 @@ class Overlay:
         box.addWidget(self._hint(
             "检查本地配置是免费的；「接口连通」那一项会真的请求一次模型列表——"
             "只读名单、不生成内容，不产生对话费用，但会用到你的密钥。"))
+        # 自检之前先把「这台机器上现在到底配成了什么样」摊开：检查项告诉你哪坏了，
+        # 摘要告诉你现在是什么。报障时这两段一起复制出去，对方不用再问一遍。
+        box = self._settings_card(body, "本机配置")
+        self.checkFacts = _label("", 12, "#42574a")
+        self.checkFacts.setWordWrap(True)
+        self.checkFacts.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        box.addWidget(self.checkFacts)
+        log_button = PushButton("打开日志文件夹")
+        log_button.setToolTip("报障时对方最常要的就是日志；这里直接打开 data 目录")
+        log_button.clicked.connect(self._open_log_folder)
+        about_button = PushButton("关于…")
+        about_button.setToolTip("版本、许可、上游出处与第三方组件")
+        about_button.clicked.connect(self._show_about)
+        self._button_row(box, log_button, about_button)
+
+        box = self._settings_card(body, "常见问题")
+        for question, answer in _TROUBLES:
+            box.addWidget(_label(question, 13, "#304c3c", True))
+            box.addWidget(_label(answer, 12, _MUTED))
         body.addStretch(1)
+
+    def _refresh_check_facts(self):
+        """把自检栏那面「现在是什么样」的镜子重画一遍：切了会话、存了设置都要跟着变。"""
+        target = profiles.app_name(settings.target_app())
+        rows = (
+            ("版本", f"v{VERSION}"),
+            ("目标应用", target),
+            ("起草来源", providers.DRAFT_PROVIDERS[settings.draft_provider()].name
+             if settings.draft_provider() in providers.DRAFT_PROVIDERS else settings.draft_provider()),
+            ("起草模型", settings.draft_model()),
+            ("策略模型", settings.strategy_model()),
+            ("密钥", "起草和策略都已填写" if settings.llm_key() and settings.strategy_key()
+             else ("只填了起草密钥（策略复用同一把）" if settings.llm_key() else "还没填")),
+            ("同意上传对话", "已同意（只发当前会话的可见原文）" if settings.consent()
+             else "没同意（只读屏幕，不联网）"),
+            ("长期记忆", "已授权" if settings.multichat_memory() else "未授权"),
+            ("参考上下文", f"{settings.context()} 条"),
+            ("单次请求超时", f"{int(round(settings.request_timeout()))} 秒"),
+        )
+        self.checkFacts.setText("\n".join(f"{name}：{value}" for name, value in rows))
 
     def _hint(self, text):
         """设置页字段下面的灰字说明：记下来，紧凑模式一起隐藏。"""
@@ -1768,6 +1832,7 @@ class Overlay:
         self.profileBackground.setPlainText(str(current["background"]))
         self._refresh_fill_hint()
         self._load_memories()  # 切了会话或刚开关记忆，列表都得跟着重读
+        self._refresh_check_facts()
         # 反馈行常驻，只清文字：hide() 会让整页高度跳一下。
         self.settingsFeedback.setText("")
 
@@ -2348,6 +2413,60 @@ class Overlay:
         row.addWidget(folder)
         row.addStretch(1)
         close = PushButton("关闭", dialog)
+        close.clicked.connect(dialog.accept)
+        row.addWidget(close)
+        layout.addLayout(row)
+        dialog.exec()
+
+    def _show_about(self):
+        """「关于」：版本、许可、上游出处、第三方组件。
+
+        上游 NOTICE 明文要求分发时在产品里注明出处，所以这里不是可选的装饰；
+        仓库地址与许可说明都在本地，不联网、不请求任何服务。
+        """
+        dialog = QDialog(self.win)
+        dialog.setWindowTitle("关于 MultiChat AI")
+        # 跟着主窗走：助手常年是个 320~440 的窄条，460 的对话框在窄屏上会被推出屏幕。
+        dialog.resize(max(320, min(self.win.width(), 520)), 500)
+        layout = QVBoxLayout(dialog)
+        layout.setSpacing(10)
+        layout.addWidget(_label("MultiChat AI", 22, "#24382d", True))
+        layout.addWidget(_label(f"Windows 桌面版 · v{VERSION}", 12, _MUTED))
+        intro = _label("读屏幕上的单聊窗口，给出可以直接发送的回复建议。\n"
+                       "只把候选填进输入框，发送永远由你按。", 13, "#42574a")
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        layout.addWidget(_label("许可", 14, "#304c3c", True))
+        licence = _label(
+            "本仓库代码以 MIT 许可发布。发布包内含 PySide6（LGPL-3.0，动态链接）、"
+            "RapidOCR（Apache-2.0）、windows-capture（MIT）、numpy（BSD-3-Clause）、"
+            "Pillow（HPND）；不含 GPL 组件。完整清单见包内 LICENSE 与 NOTICE。", 12, _MUTED)
+        licence.setWordWrap(True)
+        layout.addWidget(licence)
+        layout.addWidget(_label("上游出处", 14, "#304c3c", True))
+        origin = _label(
+            "窗口采集、悬浮窗与填入链路参考了 Jev 聊天助手 Windows 版"
+            "（jev-chat-windows，Copyright (c) 2026 rezoch340 and the jev-chat contributors）"
+            "及其 Jev 聊天助手（jev-chat-jarvis）的 Windows 移植，按 MIT 二次开发。"
+            "本项目与原作者无隶属或背书关系。", 12, _MUTED)
+        origin.setWordWrap(True)
+        layout.addWidget(origin)
+        layout.addWidget(_label("仓库", 14, "#304c3c", True))
+        repo_text = _label(_REPO_URL, 12, "#18794e")
+        repo_text.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        layout.addWidget(repo_text)
+        layout.addStretch(1)
+        row = QHBoxLayout()
+        copy = PushButton("复制仓库地址", dialog)
+
+        def copy_repo():
+            self.app.clipboard().setText(_REPO_URL)
+            copy.setText("已复制")
+
+        copy.clicked.connect(copy_repo)
+        row.addWidget(copy)
+        row.addStretch(1)
+        close = PrimaryPushButton("关闭", dialog)
         close.clicked.connect(dialog.accept)
         row.addWidget(close)
         layout.addLayout(row)

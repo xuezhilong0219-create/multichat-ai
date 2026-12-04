@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""设置持久化。key 硬约束（docs/KICKOFF.md #6）：只进环境变量，绝不落文件；其余设置落 config.json。
+"""设置持久化。key 的硬约束：只进环境变量，绝不落文件；其余设置落 config.json。
 
 key 的持久化走 Windows 用户环境变量（注册表 HKCU\\Environment，跟 setx 写的是同一个地方）。
 全程只有两把本项目专用环境变量：GOUTOU_LLM_API_KEY、GOUTOU_DEEPSEEK_STRATEGY_KEY。

@@ -5,7 +5,7 @@ import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QLabel
+from PySide6.QtWidgets import QApplication, QLabel
 
 import main as windows_main  # smoke-import the actual Windows capture/fill orchestration
 from app import diagnostics, settings, verify
@@ -210,6 +210,31 @@ def main():
     assert "我：在吗" in info and "对方：刚到家" in info, info
     assert "平台提示 1" in info, info  # 未知分类不能只剩英文 kind
     debug.close()
+    # 自检栏：本机配置摘要要真的读设置，不能是写死的空壳；
+    # 「关于」是上游 NOTICE 要求的出处声明，必须能在本地弹出来。
+    overlay.open_settings(4)
+    overlay._load_settings()
+    facts = overlay.checkFacts.text()
+    for must in ("版本：v", "目标应用：", "起草模型：", "同意上传对话：", "单次请求超时："):
+        assert must in facts, (must, facts)
+    from PySide6.QtCore import QTimer
+    shot = {}
+
+    def grab_about():
+        dialog = QApplication.activeModalWidget()
+        if dialog is None:
+            return
+        text = " ".join(w.text() for w in dialog.findChildren(QLabel))
+        shot["text"] = text
+        dialog.accept()
+
+    QTimer.singleShot(150, grab_about)
+    overlay._show_about()
+    about = shot.get("text", "")
+    assert "MultiChat AI" in about, about
+    assert "MIT" in about and "LGPL-3.0" in about, about
+    assert "jev-chat-windows" in about, about  # 上游出处：NOTICE 的硬要求
+    assert "github.com" in about, about
     overlay.win.close()
     print("windows ui ok")
 

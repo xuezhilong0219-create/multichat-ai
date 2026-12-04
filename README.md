@@ -42,6 +42,10 @@
 
 ## 快速开始
 
+### 直接下载（Windows）
+
+不想自己装 Python：到 [Releases](https://github.com/xuezhilong0219-create/multichat-ai/releases/latest) 下载 `multichat-ai-windows-preview.zip`，解压后**保持整个目录完整**，从里面运行 `multichat-ai-windows.exe`。包里带 `SHA256SUMS.txt`，可以先核对再运行。
+
 ### 从源码运行（Windows）
 
 需要 Windows 10 1903+ 或 Windows 11，以及 Python 3.11 或 3.12（`rapidocr-onnxruntime` 1.4.x 要求 Python < 3.13）。
