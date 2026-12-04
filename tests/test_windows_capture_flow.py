@@ -17,7 +17,7 @@ import tempfile
 import time
 from types import ModuleType, SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from integrations.jev_windows.app import (configio, focus, hotkey, jobobj, logbook, profiles, single,
                                           verify, watch)
@@ -590,6 +590,40 @@ class MissingConfigTests(unittest.TestCase):
         thread.assert_not_called()
         main.ov.open_settings.assert_not_called()
         main.ov.show_setup_needed.assert_called_once_with(2)
+
+    def test_automatic_analysis_that_cannot_start_clears_the_progress_bar(self):
+        # 自动模式下 drain 已经先摆出「正在确认完整内容」的进度条了。这一轮没跑起来，
+        # 就得把进度条收掉，否则它一直转、状态行每秒被「正在整理回复… Ns」盖住，
+        # 用户根本看不到刚写下的那句「还没配密钥」。
+        main = load_main()
+        main.settings.has_strategy_key.return_value = False
+        self._missing(main)
+        main.ov.set_busy.reset_mock()
+        with patch.object(main.threading, "Thread") as thread:
+            main.start_analyze("我是好人", [("her", "在吗", None)], interactive=False)
+        thread.assert_not_called()
+        self.assertEqual(main.ov.set_busy.call_args_list, [call(False)])
+        self.assertIsNone(main.state["pending"])  # debounce 里那条也别留着再补跑一次
+
+    def test_automatic_analysis_in_the_focus_block_clears_the_progress_bar(self):
+        main = load_main()
+        main.state["paused"] = True
+        main.state["pause_until"] = None  # 手动暂停：不到点，自己不会恢复
+        self._missing(main)
+        main.ov.set_busy.reset_mock()
+        with patch.object(main.threading, "Thread") as thread:
+            main.start_analyze("我是好人", [("her", "在吗", None)], interactive=False)
+        thread.assert_not_called()
+        main.ov.set_busy.assert_called_once_with(False)
+
+    def test_automatic_analysis_of_a_switched_session_clears_the_progress_bar(self):
+        main = load_main()
+        self._missing(main)
+        main.ov.set_busy.reset_mock()
+        with patch.object(main.threading, "Thread") as thread:
+            main.start_analyze("另一个人", [("her", "在吗", None)], interactive=False)
+        thread.assert_not_called()
+        main.ov.set_busy.assert_called_once_with(False)
 
 
 class CaptureReviveWiringTests(unittest.TestCase):

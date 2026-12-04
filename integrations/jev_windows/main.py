@@ -513,8 +513,20 @@ def start_analyze(title, msgs, interactive=True, browsing=False):
     `fill_reply` 按 `verify.NotLive` 挡掉并说清原因。
     """
     if state["reviewing"] or state["busy"]:
-        return
+        return  # 已经有一轮在跑：这是它的结果要作废，不是我们该收尾
+
+    def _abort():
+        """这一轮不会有结果了：把进度条收掉。
+
+        自动模式下 tick 在调过来之前就 set_busy(True) 了（drain 收到新消息时先摆出
+        「正在确认完整内容」）。下面任何一个 return 若不收尾，进度条就一直转、
+        状态行被每秒的「正在整理回复… Ns」盖住，用户根本看不到刚写下的那句原因。
+        """
+        state["pending"] = None
+        ov.set_busy(False)
+
     if _paused_block():
+        _abort()
         return
     state["pending"] = None  # 这轮分析已经接手最新消息，别让 debounce 再补跑一次
     epoch, app = state["epoch"], state["app"]
@@ -529,16 +541,19 @@ def start_analyze(title, msgs, interactive=True, browsing=False):
                                   browsing=browsing)
             if not dialog.exec():
                 ov.set_status("已取消本轮分析")
+                _abort()
                 return
             if (epoch != state["epoch"] or dialog.reviewed_revision != revision_of()
                     or (not browsing and state["chat"] != title)):
                 ov.set_status("会话内容已变化，请重新核对后分析", "warning")
+                _abort()
                 return
             msgs = dialog.messages
         finally:
             state["reviewing"] = False
     elif title != state["chat"] and not browsing:
         ov.set_status("会话已切换，先等当前会话的新消息", "warning")
+        _abort()
         return
     # 缺配置不是「分析失败」，重试一万次也还是缺。直接说缺什么、把他送到那一栏。
     if not settings.has_strategy_key() or not settings.has_llm_key():
@@ -551,6 +566,7 @@ def start_analyze(title, msgs, interactive=True, browsing=False):
         if interactive:
             # 自动模式弹设置页会一轮一轮地骚扰；用户主动点分析时才直接跳过去
             ov.open_settings(2)
+        _abort()
         return
     state["busy"] = True
     state["run_token"] = threading.Event()  # 新一轮开始，上一轮的迟到结果自动作废
