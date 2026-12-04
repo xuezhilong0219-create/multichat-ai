@@ -235,6 +235,14 @@ def main():
     assert "MIT" in about and "LGPL-3.0" in about, about
     assert "jev-chat-windows" in about, about  # 上游出处：NOTICE 的硬要求
     assert "github.com" in about, about
+    # 空态那行小字不能挂 tooltip：UI Automation 会把空标签的 tooltip 当成它的名字，
+    # 屏幕阅读器就会在没有建议时念一句「这一屏建议的生成时间」，像是真有内容。
+    overlay.show_cached(None)
+    assert overlay.updated.text() == "", overlay.updated.text()
+    assert overlay.updated.toolTip() == "", overlay.updated.toolTip()
+    overlay.show({"candidates": ["在的"], "scores": [1], "best_index": 0})
+    assert overlay.updated.toolTip(), "有建议时这行小字该有说明"
+    assert overlay.updated.text().endswith("更新"), overlay.updated.text()
     overlay.win.close()
     print("windows ui ok")
 

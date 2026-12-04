@@ -936,7 +936,6 @@ class Overlay:
         # 三种值——「05:23 更新」（新结果）、「上次建议」（结果还在但已经过期）、空（没有结果）。
         self.updated = _label("", 11, _MUTED)
         self.updated.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.updated.setToolTip("这一屏建议的生成时间")
         status_row.addWidget(self.updated)
         self.retryButton = PushButton("重试")
         self.retryButton.setFixedWidth(62)
@@ -2958,10 +2957,19 @@ class Overlay:
             self._reviewed = False  # 换了会话/换了应用，旧结果不能拿去追问
         self._boundary = ""  # 边界只对「最近一次结果」有效，新消息一来就不再是它了
         if self.cands:
-            self.updated.setText("上次建议")
+            self._set_updated("上次建议")
         for card in self.cards:
             card.set_available(self._current)
         self._sync_extra_buttons()
+
+    def _set_updated(self, text):
+        """状态行右边那行小字。tooltip 只在有字时挂。
+
+        空标签挂着 tooltip，UI Automation 会把 tooltip 当成它的名字念出来——
+        实测屏幕阅读器会在空态念一句「这一屏建议的生成时间」，像是真有内容。
+        """
+        self.updated.setText(text)
+        self.updated.setToolTip("这一屏建议的生成时间" if text else "")
 
     def set_status(self, text, kind="idle", retryable=False):
         colors = {"idle": _MUTED, "busy": _GREEN, "success": _GREEN,
@@ -3123,7 +3131,7 @@ class Overlay:
             self.insight.hide()
             self.referenceNote.hide()
             self.empty.show()
-            self.updated.setText("")
+            self._set_updated("")
             self._reviewed = False
             self._empty_text()
             self._sync_extra_buttons()  # 空态：两个附加按钮不可用
@@ -3207,7 +3215,7 @@ class Overlay:
         # 暂未判断」这类占位话，占一屏还让人以为判断过了。
         self.insight.setVisible(bool(action or facts or reading.get("intent") or decision or self._boundary))
         self.referenceNote.setVisible(bool(self.cands) and not self._compact)
-        self.updated.setText(datetime.now().strftime("%H:%M") + " 更新")
+        self._set_updated(datetime.now().strftime("%H:%M") + " 更新")
         if self.cands:
             self.set_status("建议已更新，选一句适合你的回复", "success")
         elif self._boundary:
