@@ -959,7 +959,6 @@ class Overlay:
         insight_box.addWidget(self.nextStep)
         self.insight.setToolTip("根据当前聊天片段推测，可能理解有偏差。")
         self.insight.hide()
-        body.addWidget(self.insight)
 
         self.empty = _Surface()
         empty_box = QVBoxLayout(self.empty)
@@ -985,6 +984,9 @@ class Overlay:
         self.replyBox = QVBoxLayout()
         self.replyBox.setSpacing(10)
         body.addLayout(self.replyBox)
+        # 回复卡片在参考卡上面：这是一台「回复助手」，第一眼该看见的是能发出去的话。
+        # 之前「对话参考」占了 380px，把候选挤到折叠线以下，用户得先滚一屏才看到建议。
+        body.addWidget(self.insight)
 
         # 上次填进输入框的那句还留着（只在内存里）。以前只写进聊天记录面板，
         # 想拿回来只能自己去日志里抄——这里给它一个正经的取回入口。
@@ -2948,7 +2950,9 @@ class Overlay:
         self.empty.setVisible(not self.cands)
         if not self.cands:
             self._empty_text()  # 边界/会话状态都在变，空态文案要跟着重算
-        self.insight.setVisible(bool(self.cands) or bool(reading))
+        # 只有真的读出了东西才摆这张卡。模型没给解读时它只剩「本轮建议 / 对方可能的意图 ·
+        # 暂未判断」这类占位话，占一屏还让人以为判断过了。
+        self.insight.setVisible(bool(action or facts or reading.get("intent") or decision or self._boundary))
         self.referenceNote.setVisible(bool(self.cands) and not self._compact)
         self.updated.setText(datetime.now().strftime("%H:%M") + " 更新")
         if self.cands:
