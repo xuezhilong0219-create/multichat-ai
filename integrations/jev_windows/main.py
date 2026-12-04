@@ -38,6 +38,53 @@ state = {"area": None, "busy": False, "rerun": None, "pending": None, "hwnd": No
 capture_on = debug_on = rescan_on = None  # 采集/调试/重读开关；由 spawn_worker 每次重启时换新，见那里的注释
 results = queue.Queue()
 extras = queue.Queue()
+
+# 分析失败分三个出口，以前只有一个：不管什么错都说「可点重试」。
+# 结果「还没同意上传对话」这类改设置才能修的问题也配了重试按钮，用户点十次还是同一句。
+# 下面两张表把错误码映射到出口；表外的码（意料之外的异常）按可重试处理——
+# 那时我们确实不知道重试有没有用，留个按钮比断言「重试没用」更诚实。
+_SETUP_SECTIONS = {
+    # 错误码: 设置页栏位（0 回复 / 1 采集 / 2 模型 / 3 记忆 / 4 自检）
+    "CONSENT_REQUIRED": 2,        # 同意上传对话没打开
+    "KEY_REQUIRED": 2,            # 密钥没填或没读出来
+    "MODEL_REQUIRED": 2,          # 来源没有默认模型 / 策略模型没填
+    "INVALID_PROVIDER": 2,        # 起草来源没配 / 自定义来源缺 Base URL
+    "JUDGE_PROVIDER_MISSING": 2,  # 选了策略判断却没配判断模型
+    "STRATEGY_DISABLED": 2,       # 策略引擎关了
+    "INVALID_MODE": 2,            # 策略引擎取值不认识
+    "INVALID_OPTIONS": 0,         # 参考上下文 / 候选条数 / 字数越界
+    "MEMORY_DISABLED": 3,         # 长期记忆没开：开关在「记忆」栏
+}
+_DATA_CODES = {
+    # 这批记录本身分析不了：重跑同一批还是同一个结果，得改记录或等下一句
+    "NEEDS_OCR", "INVALID_FIELD", "FIELD_TOO_LONG", "TOO_MANY_MESSAGES",
+    "INVALID_MESSAGES", "TRANSCRIPT_TOO_LONG",
+    "UNCERTAIN_SPEAKERS", "CONTACT_MISMATCH",
+}
+
+
+def failure_kind(code):
+    """错误码 → ("setup", 栏位) / ("data", None) / ("retry", None)。
+
+    空码也归 retry：那是老版本队列消息或没带 code 的异常，宁可给个按钮。
+    """
+    code = code or ""
+    if code in _SETUP_SECTIONS:
+        return "setup", _SETUP_SECTIONS[code]
+    if code in _DATA_CODES:
+        return "data", None
+    return "retry", None
+
+
+def _plain(text):
+    """去掉 analyze_bg 拼上的「分析失败: 」前缀。
+
+    配置问题和数据问题不是「分析失败」——分析压根没开始或没必要开始，
+    顶着这三个字会让人以为模型坏了。
+    """
+    return text[len("分析失败: "):] if text.startswith("分析失败: ") else text
+
+
 # 采集断了之后的重连节奏；只有用户自己没关采集时才会走这条线（见 arm_revive）
 revive = watch.Watch()
 
@@ -443,8 +490,9 @@ def analyze_bg(msgs, title, revision, epoch=None, relationship=None, token=None)
             text = "已停止本轮分析。" if (token is not None and token.is_set()) else f"分析失败: {e}"
             if text.startswith("分析失败"):
                 log_error(text, detail=traceback.format_exc())
+            # 第 7 位带上错误码：tick 要靠它决定「去设置改」还是「点重试」
             results.put(("stopped" if not text.startswith("分析失败") else "err",
-                         text, title, revision, epoch, token))
+                         text, title, revision, epoch, token, code))
             return
 
 
@@ -483,11 +531,17 @@ def start_analyze(title, msgs, interactive=True, browsing=False):
     elif title != state["chat"] and not browsing:
         ov.set_status("会话已切换，先等当前会话的新消息", "warning")
         return
-    if not settings.has_strategy_key():
-        ov.set_status("请先配置开源策略模型和密钥", "warning")
-        return
-    if not settings.has_llm_key():
-        ov.set_status(f"起草来源 {settings.draft_provider_name()} 没填密钥，去设置里补上", "warning")
+    # 缺配置不是「分析失败」，重试一万次也还是缺。直接说缺什么、把他送到那一栏。
+    if not settings.has_strategy_key() or not settings.has_llm_key():
+        if not settings.has_strategy_key():
+            text = "还没配开源策略模型和密钥，先在设置里补上"
+        else:
+            text = f"起草来源 {settings.draft_provider_name()} 没填密钥，先在设置里补上"
+        ov.set_status(text, "warning")
+        ov.show_setup_needed(2)
+        if interactive:
+            # 自动模式弹设置页会一轮一轮地骚扰；用户主动点分析时才直接跳过去
+            ov.open_settings(2)
         return
     state["busy"] = True
     state["run_token"] = threading.Event()  # 新一轮开始，上一轮的迟到结果自动作废
@@ -812,6 +866,7 @@ def tick():
             msg = results.get()
             kind, r, title, revision, epoch = msg[:5]
             token = msg[5] if len(msg) > 5 else None
+            code = msg[6] if len(msg) > 6 else ""
             if epoch != state["epoch"]:
                 continue
             # 属于别的（旧的/已被用户停掉的）那一轮：直接丢，别去动当前这轮的状态
@@ -846,7 +901,16 @@ def tick():
                 ov.notify_ready(len(r.get("candidates") or []), title)
             else:
                 ov.set_busy(False)
-                ov.set_status(f"{r}；可点「重试」，或等新消息再试。", "error", retryable=True)
+                kind_of_failure, section = failure_kind(code)
+                if kind_of_failure == "setup":
+                    # 改设置才能修：别给重试按钮，直接把他送到该改的那一栏
+                    ov.set_status(_plain(r), "warning")
+                    ov.show_setup_needed(section)
+                elif kind_of_failure == "data":
+                    # 这批记录本身分析不了，重跑同一批还是同一句
+                    ov.set_status(f"{_plain(r)}；换一段记录，或等对方再说一句再试。", "warning")
+                else:
+                    ov.set_status(f"{r}；可点「重试」，或等新消息再试。", "error", retryable=True)
                 ov.log(r)
                 if title == ov.current_chat():
                     ov.notify_failure(r)
@@ -912,6 +976,7 @@ if __name__ == "__main__":  # Windows 的 spawn 会让子进程重新执行本�
     if not settings.has_strategy_key():
         if not broken:  # 损坏时上面那行更具体，别再盖成一句「请先配置模型」
             ov.set_status("请先在设置中配置模型", "warning")
+            ov.show_setup_needed(2)
         ov.after(0, ov.open_settings)
     ov.after(50, tick)
     try:

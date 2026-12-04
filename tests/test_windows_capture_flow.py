@@ -496,6 +496,52 @@ class WindowsCaptureFlowTests(unittest.TestCase):
                 self.assertEqual(settings.profile_of("我是好人")["background"], "微信背景")
 
 
+class MissingConfigTests(unittest.TestCase):
+    """缺配置时不能只留一句话：要指到设置页的那一栏，而且别给一个点了也没用的重试按钮。"""
+
+    def _missing(self, main):
+        main.ReviewDialog = Mock()
+        main.ReviewDialog.return_value.exec.return_value = True
+        main.ReviewDialog.return_value.reviewed_revision = 0
+        main.ReviewDialog.return_value.messages = [("her", "在吗", None)]
+
+    def test_no_strategy_key_points_at_the_model_tab(self):
+        main = load_main()
+        main.settings.has_strategy_key.return_value = False
+        main.settings.has_llm_key.return_value = True
+        self._missing(main)
+        with patch.object(main.threading, "Thread") as thread:
+            main.start_analyze("我是好人", [("her", "在吗", None)])
+        thread.assert_not_called()  # 缺密钥时不该起线程白跑一趟
+        main.ov.show_setup_needed.assert_called_once_with(2)
+        main.ov.open_settings.assert_called_once_with(2)  # 用户主动点的分析：直接跳过去
+        self.assertIn("策略", main.ov.set_status.call_args[0][0])
+
+    def test_no_draft_key_names_the_source_that_is_missing_it(self):
+        main = load_main()
+        main.settings.has_strategy_key.return_value = True
+        main.settings.has_llm_key.return_value = False
+        main.settings.draft_provider_name.return_value = "Moonshot"
+        self._missing(main)
+        with patch.object(main.threading, "Thread") as thread:
+            main.start_analyze("我是好人", [("her", "在吗", None)])
+        thread.assert_not_called()
+        text = main.ov.set_status.call_args[0][0]
+        self.assertIn("Moonshot", text)
+        main.ov.show_setup_needed.assert_called_once_with(2)
+
+    def test_automatic_analysis_does_not_yank_the_settings_page_open(self):
+        # 自动模式缺配置：只在状态行说清楚，别一轮一轮地把设置页顶到用户脸上
+        main = load_main()
+        main.settings.has_strategy_key.return_value = False
+        self._missing(main)
+        with patch.object(main.threading, "Thread") as thread:
+            main.start_analyze("我是好人", [("her", "在吗", None)], interactive=False)
+        thread.assert_not_called()
+        main.ov.open_settings.assert_not_called()
+        main.ov.show_setup_needed.assert_called_once_with(2)
+
+
 class CaptureReviveWiringTests(unittest.TestCase):
     """采集断了之后的自愈接线：只在用户本来就在采集的时候才自己接回来。"""
 
@@ -679,6 +725,47 @@ class NotifyAndDrainTests(unittest.TestCase):
         main.results.put(("err", "分析失败: 网关超时", "我是好人", 0, 0, None))
         main.tick()
         main.ov.notify_failure.assert_called_once()
+
+    def test_a_missing_key_sends_you_to_settings_instead_of_a_retry_button(self):
+        # 「还没同意上传对话」「密钥没填」重试一万次还是同一句：不给重试，直接送到设置页
+        main = load_main()
+        main.results.put(("err", "分析失败: 还没同意上传对话：请在设置页打开「同意把对话发给我配置的模型」再分析",
+                          "我是好人", 0, 0, None, "CONSENT_REQUIRED"))
+        main.tick()
+        main.ov.set_status.assert_called_once()
+        text, kind = main.ov.set_status.call_args[0]
+        self.assertIn("同意", text)
+        self.assertNotIn("分析失败", text)  # 分析压根没开始，别顶着这三个字
+        self.assertEqual(kind, "warning")
+        self.assertFalse(main.ov.set_status.call_args.kwargs.get("retryable", False))
+        main.ov.show_setup_needed.assert_called_once_with(2)
+        main.ov.notify_failure.assert_called_once()
+
+    def test_a_bad_record_does_not_offer_a_retry_either(self):
+        main = load_main()
+        main.results.put(("err", "分析失败: 没有对方的消息，这一轮不需要回复",
+                          "我是好人", 0, 0, None, "NEEDS_OCR"))
+        main.tick()
+        text, kind = main.ov.set_status.call_args[0]
+        self.assertIn("换一段记录", text)
+        self.assertEqual(kind, "warning")
+        self.assertFalse(main.ov.set_status.call_args.kwargs.get("retryable", False))
+        main.ov.show_setup_needed.assert_not_called()
+
+    def test_a_network_failure_still_offers_the_retry_button(self):
+        main = load_main()
+        main.results.put(("err", "分析失败: 连不上模型服务，请检查网络与接口地址",
+                          "我是好人", 0, 0, None, "NETWORK"))
+        main.tick()
+        self.assertTrue(main.ov.set_status.call_args.kwargs.get("retryable"))
+        main.ov.show_setup_needed.assert_not_called()
+
+    def test_an_unknown_code_stays_retryable(self):
+        # 表外的码是意料之外的异常：我们不知道重试有没有用，留个按钮比断言「没用」诚实
+        main = load_main()
+        main.results.put(("err", "分析失败: 猜不到的错误", "我是好人", 0, 0, None, "WeirdError"))
+        main.tick()
+        self.assertTrue(main.ov.set_status.call_args.kwargs.get("retryable"))
 
     def test_drain_stops_at_the_budget_and_leaves_the_rest(self):
         main = load_main()

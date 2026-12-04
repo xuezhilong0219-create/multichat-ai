@@ -155,6 +155,33 @@ def main():
     overlay.set_capture(True)
     assert overlay.emptyTitle.text() == "等待对方的新消息", overlay.emptyTitle.text()
     assert overlay.captureSwitch.onText() == "采集中", overlay.captureSwitch.onText()
+    # 缺配置导致的失败：空态卡要说清去哪一栏改，按钮要直接落到那一栏；
+    # 采集停着/等应用的说明优先级更高，不能被它盖掉。
+    overlay.show_setup_needed(2)
+    assert overlay.emptyTitle.text() == "还差一步设置", overlay.emptyTitle.text()
+    assert "「模型」栏" in overlay.emptyHint.text(), overlay.emptyHint.text()
+    assert overlay.setupButton.isVisible() and "模型" in overlay.setupButton.text(), overlay.setupButton.text()
+    overlay._empty_text()  # 重新读一遍会话时不能把这张卡刷回「等待新消息」
+    assert overlay.emptyTitle.text() == "还差一步设置", overlay.emptyTitle.text()
+    overlay.show_setup_needed(0)
+    assert "「回复」栏" in overlay.emptyHint.text(), overlay.emptyHint.text()
+    # 按钮点下去要落到刚说的那一栏，而不是永远跳「模型」
+    jumped = []
+    overlay.open_settings = lambda section=0: jumped.append(section)
+    overlay.setupButton.click()
+    assert jumped == [0], jumped
+    overlay.show_setup_needed(3)
+    overlay.setupButton.click()
+    assert jumped == [0, 3], jumped
+    # 真的拿到结果就不再提示缺设置
+    overlay.show({"candidates": ["在的"], "scores": [1], "best_index": 0,
+                  "candidate_notes": [{"reason": "顺着问", "tradeoff": "略平淡"}],
+                  "boundary": "", "goutou": {}, "strategy_decision": {},
+                  "multichat_core": {}, "original": []})
+    assert not overlay.setupButton.isVisible(), "有结果时不该还挂着「前往设置」"
+    overlay.cands = []
+    overlay._empty_text()
+    assert overlay.emptyTitle.text() != "还差一步设置", overlay.emptyTitle.text()
     # 托盘提醒：窗口不在眼前时记「未读」，回到眼前就清掉
     overlay.notify_ready(3)
     assert overlay._unread == 3, overlay._unread

@@ -242,6 +242,10 @@ class Overlay:
         # 采集停着但不是用户关的：目标应用没开，父进程正在等它出现。
         # 和 _paused 分开记，因为两者要用户做的事完全不同（一个等应用，一个等倒计时）。
         self._waiting_app = ""
+        # 「前往设置」按钮该落到哪一栏（0 回复 / 1 采集 / 2 模型 / 3 记忆 / 4 自检）。
+        # 分析因为缺配置失败时由 show_setup_needed() 改，保存成功或拿到结果后清掉。
+        self._setup_section = 2
+        self._setup_needed = None  # 非 None = 空态卡正在说「还差一步设置」，值是栏位
         self._unread = 0  # 托盘上「有几条还没看」的角标信息，只看内存
         self.probes = probes  # 自检要用：采集窗口在不在、子进程在不在跑、本机识图依赖装没装
         self._check_rows = []
@@ -983,7 +987,8 @@ class Overlay:
         self.emptyHint.setAlignment(Qt.AlignCenter)
         empty_box.addWidget(self.emptyHint)
         self.setupButton = PrimaryPushButton("前往设置")
-        self.setupButton.clicked.connect(lambda: self.open_settings(2))  # 没配密钥 → 直接落到「模型」
+        # 落到最近一次说清的那一栏；没出过配置错误时是「模型」（_setup_section 初值 2）
+        self.setupButton.clicked.connect(lambda: self.open_settings(self._setup_section))
         self.setupButton.setVisible(not settings.has_key())
         empty_box.addWidget(self.setupButton, 0, Qt.AlignHCenter)
         if not settings.has_key():
@@ -2153,6 +2158,9 @@ class Overlay:
             self.on_settings_saved()
         self._hotkey_hint()
         self._settings_feedback("设置已保存，将用于下一次回复。")
+        self._setup_section = 2  # 改完了，下次再缺配置时从「模型」栏说起
+        self._setup_needed = None
+        self._sync_setup_button_text("")
         self.setupButton.hide()
         if not self.cands and not self._busy:
             self._empty_text()
@@ -2744,6 +2752,8 @@ class Overlay:
         if not configured:
             self.emptyTitle.setText("先设置，再开始")
             self.emptyHint.setText("配置模型和关系背景，\n让建议更贴近你们的对话。")
+            self._setup_section = 2
+            self._sync_setup_button_text("")
             self.setupButton.setVisible(True)
             return
         on = self.captureSwitch.isChecked()
@@ -2753,6 +2763,12 @@ class Overlay:
             # 被刷回「等待对方的新消息」，用户当场看到两句话自相矛盾。
             # _capture_text 在 stopped 分支里不会再回调 _empty_text，不会递归。
             self._capture_text(on, self._waiting_app)
+            return
+        if self._setup_needed is not None:
+            # 上一轮就是因为缺配置没跑起来，设置还没改：别把这张卡刷回「等待新消息」，
+            # 否则用户会以为问题自己好了，再点一次分析又是同一句。
+            # 采集停着/在等应用的说明优先级更高，所以放在它们后面。
+            self.show_setup_needed(self._setup_needed)
             return
         title = self._session_title or self._shown
         self.emptySymbol.setText("…")
@@ -2783,6 +2799,34 @@ class Overlay:
             self.emptyHint.setText("保持聊天窗口打开（目标应用在设置里选）。\n收到新消息后，回复建议会出现在这里。")
             self.setupButton.setVisible(False)
 
+    def show_setup_needed(self, section=2):
+        """分析因为缺配置/参数不对而没跑起来：空态卡改成「去设置里改一下」并指到那一栏。
+
+        和 set_status 的 error 分支不同——那里说的是「这次没成」，重试有意义；
+        这里说的是「你还没配好」，重试没有意义，所以只留一个直接跳到设置页的入口。
+        """
+        try:
+            section = max(0, min(len(self._SETTINGS_TABS) - 1, int(section)))
+        except (TypeError, ValueError):
+            section = 2
+        self._setup_section = section
+        self._setup_needed = section
+        where = {
+            0: ("「回复」栏", "每轮候选条数、单句字数上限、参考上下文条数这些数值越界了。"),
+            1: ("「采集」栏", "目标聊天应用和填入位置在这里设置。"),
+            2: ("「模型」栏", "起草来源、模型和密钥，以及「同意把对话发给我配置的模型」都在这一栏。"),
+            3: ("「记忆」栏", "长期记忆的开关和授权在这里。"),
+            4: ("「自检」栏", "先跑一遍自检，看看是哪一项没就绪。"),
+        }.get(section, ("「模型」栏", "起草来源、模型和密钥都在这一栏。"))
+        self.emptySymbol.setText("…")
+        self.emptyTitle.setText("还差一步设置")
+        self.emptyHint.setText(f"在{where[0]}：{where[1]}\n改完保存，回来再分析一次就行。")
+        self.setupButton.setVisible(True)
+        self._sync_setup_button_text(where[0])
+
+    def _sync_setup_button_text(self, where=""):
+        self.setupButton.setText(f"去{where}" if where else "前往设置")
+
     def invalidate_replies(self, disable=False):
         """有新消息时只标记“上次建议”，不灰按钮；只有切到别的会话/换应用才 disable。"""
         self._current = bool(self.cands) and not disable
@@ -2808,6 +2852,9 @@ class Overlay:
         if kind == "error" and not self.cands:
             self.emptyTitle.setText("暂时没有可用的回复")
             self.emptyHint.setText("请按上方提示处理。收到新的对方消息后会再次尝试。")
+            if not settings.has_key():
+                self._setup_section = 2
+                self._sync_setup_button_text("")
             self.setupButton.setVisible(not settings.has_key())
 
     def _toggle_history(self):
@@ -2963,6 +3010,7 @@ class Overlay:
 
     def show(self, result):
         """按推荐顺序展示，按钮始终绑定 candidates 的原始索引。"""
+        self._setup_needed = None  # 真的出结果了，之前「还差一步设置」的提示就作废
         self.cands = result["candidates"]
         self.set_busy(False)
         self._current = bool(self.cands)
